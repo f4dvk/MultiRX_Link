@@ -93,20 +93,58 @@ object SatData {
     const val DEC_APRS = 1          /* AFSK 1200 AX.25 : APRS et télémétrie  */
     const val DEC_SSTV = 2
     const val DEC_CW = 3
-    val DEC_NAMES = listOf("aucun", "APRS", "SSTV", "CW")
+    const val DEC_TLM9K6 = 4        /* AX.25 en FSK 9600 Bd G3RUH            */
+    const val DEC_TLM4K8 = 5        /* AX.25 en GFSK 4800 Bd                 */
+    const val DEC_TLM1K2 = 6        /* AX.25 en FSK 1200 Bd (bande de base)  */
+    const val DEC_OTHER = 7         /* hors de portée du poste (voir decOf)  */
+    val DEC_NAMES = listOf("aucun", "APRS", "SSTV", "CW",
+                           "TLM 9k6", "TLM 4k8", "TLM 1k2", "hors portée")
     const val FLAG_NARROW = 0x01
     const val FLAG_DEC_SHIFT = 1
 
-    /** Le décodeur qui va avec un émetteur, d'après son mode et ses textes. */
-    fun decOf(mode: Int, label: String, description: String): Int = when {
-        label.contains("SSTV", true) || description.contains("SSTV", true) -> DEC_SSTV
-        mode == MODE_APRS -> DEC_APRS
-        mode == MODE_CW -> DEC_CW
-        else -> DEC_NONE
+    /**
+     * Le décodeur qui va avec un émetteur, d'après le mode de SatNOGS et son
+     * débit. Le poste démodule la sortie du discriminateur FM : il lit donc
+     * l'AFSK 1200 (APRS), le FSK/GFSK/GMSK jusqu'à 9600 bauds porté par de
+     * l'AX.25, la CW et la SSTV. La BLU lui manque pour le BPSK des FUNcube,
+     * et la réponse en fréquence pour le DUV des Fox-1 ou la LoRa : ces
+     * émetteurs partent marqués « hors portée », ce que l'écran satellite
+     * voit pour ne pas proposer un décodeur qui n'aboutirait pas.
+     */
+    fun decOf(mode: Int, label: String, description: String,
+              modeTxt: String = "", baud: Double = 0.0): Int {
+        if (label.contains("SSTV", true) || description.contains("SSTV", true) ||
+            modeTxt.equals("SSTV", true)) return DEC_SSTV
+        if (modeTxt.equals("CW", true) || mode == MODE_CW) return DEC_CW
+        val m = modeTxt.uppercase()
+        // la BLU, la mise en forme ou la bande leur manquent
+        if (m.startsWith("BPSK") || m.startsWith("QPSK") || m.contains("LORA") ||
+            m.startsWith("DUV") || m.startsWith("APT") || m.startsWith("DSTAR") ||
+            m.startsWith("DMR") || m.startsWith("C4FM") || m.contains("OFDM")) return DEC_OTHER
+        if (m.startsWith("AFSK")) {
+            // Bell-202 : le décodeur APRS, quel que soit le contenu des trames
+            return if (baud == 0.0 || baud <= 1200.0) DEC_APRS else DEC_OTHER
+        }
+        if (m.startsWith("FSK") || m.startsWith("GFSK") || m.startsWith("GMSK") ||
+            m.startsWith("MSK") || m.startsWith("F1D") || m.startsWith("FM ")) {
+            // le poste échantillonne à 48 kHz : cinq points par symbole à
+            // 9600 bauds, c'est son plafond ; les débits intermédiaires
+            // (2400, 19200) n'ont pas de place dans les trois bits de la
+            // table et partent « hors portée »
+            return when {
+                baud in 9000.0..10000.0 -> DEC_TLM9K6
+                baud in 4500.0..5000.0  -> DEC_TLM4K8
+                baud in 1000.0..1300.0  -> DEC_TLM1K2
+                baud == 0.0             -> DEC_TLM9K6   // le débit le plus courant
+                else                    -> DEC_OTHER
+            }
+        }
+        if (mode == MODE_APRS) return DEC_APRS
+        return DEC_NONE
     }
 
     /** Version de la lecture de SatNOGS : une autre fait retélécharger les fréquences. */
-    const val TX_VERSION = 3
+    const val TX_VERSION = 4
 
     const val MAX_SATS = 64
     const val MAX_TX = 4
@@ -324,7 +362,7 @@ object SatData {
         }
         val label = (if (band.isNotEmpty()) "$band $kind" else kind).take(11)
         return SatTx(down, up, ctcssOf(desc), mode, modeTxt == "FMN", label,
-                     decOf(mode, kind, desc))
+                     decOf(mode, kind, desc, modeTxt, baud))
     }
 
     /** L'ordre de préférence pour le poste : ce qu'il peut faire d'abord. */
@@ -357,7 +395,12 @@ object SatData {
             var t = txOf(o) ?: continue
             if (t.ctcss == 0 && t.upHz != 0L) KNOWN_TONES[id]?.let { t = t.copy(ctcss = it) }
             val l = out.getOrPut(id) { ArrayList() }
-            if (l.none { it.downHz == t.downHz && it.upHz == t.upHz && it.mode == t.mode }) l += t
+            /* même fréquence, même mode : un seul émetteur, mais celui que le
+             * poste sait décoder l'emporte -- un satellite qui annonce du
+             * GMSK 2k4 et du 9k6 sur la même descente donne le 9k6 (19/12) */
+            val j = l.indexOfFirst { it.downHz == t.downHz && it.upHz == t.upHz && it.mode == t.mode }
+            if (j < 0) l += t
+            else if (decodable(t.dec) && !decodable(l[j].dec)) l[j] = t
         }
         return out.mapValues { (_, l) -> l.sortedBy { rank(it) } }
     }
@@ -394,13 +437,19 @@ object SatData {
     fun workable(txs: List<SatTx>): Boolean =
         txs.any { (it.mode == MODE_FM || it.mode == MODE_APRS) && it.upHz != 0L && transmittable(it.upHz) }
 
+    /** Vrai quand le poste a un décodeur pour cet émetteur. */
+    fun decodable(dec: Int) = (dec != DEC_NONE) && (dec != DEC_OTHER)
+
     /** Le genre d'un émetteur, pour en garder un de chaque. */
     private fun genreOf(t: SatTx): Int = when {
         t.dec == DEC_SSTV   -> 2
         t.dec == DEC_APRS   -> 1
         t.mode == MODE_FM   -> 0
-        t.mode == MODE_DATA -> 3
-        else                -> 4
+        /* une balise de télémétrie que le poste sait lire vaut mieux qu'un
+         * émetteur qu'il ne peut que recevoir en bruit */
+        t.dec == DEC_TLM9K6 || t.dec == DEC_TLM4K8 || t.dec == DEC_TLM1K2 -> 3
+        t.mode == MODE_DATA -> 4
+        else                -> 5
     }
 
     /**
@@ -413,7 +462,7 @@ object SatData {
     fun pick(satnogs: List<SatTx>): List<SatTx> {
         if (satnogs.size <= MAX_TX) return satnogs
         val keep = LinkedHashSet<Int>()
-        for (g in 0..4) {
+        for (g in 0..5) {
             if (keep.size >= MAX_TX) break
             satnogs.indices.firstOrNull { genreOf(satnogs[it]) == g }?.let { keep += it }
         }

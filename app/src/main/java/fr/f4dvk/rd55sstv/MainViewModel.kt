@@ -2,6 +2,7 @@ package fr.f4dvk.rd55sstv
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -77,7 +78,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .build()
             runCatching { nm.notify((m.at % Int.MAX_VALUE).toInt(), n) }
         }
+        /* L'image SSTV entière, tirée du poste une fois reçue : rangée dans
+         * les images du téléphone (Pictures/MultiRX), à sa taille d'origine
+         * — c'est l'historique demandé le 19/12/2026, le poste n'ayant la
+         * place que pour la dernière. */
+        messages.onShot = { px, w, h, mode, utc -> saveShot(px, w, h, mode, utc) }
     }
+
+    /** L'image reçue, enregistrée en PNG dans les images du téléphone. */
+    private fun saveShot(px: IntArray, w: Int, h: Int, mode: String, utc: Long) {
+        runCatching {
+            val app = getApplication<Application>()
+            val bmp = android.graphics.Bitmap.createBitmap(px, w, h,
+                android.graphics.Bitmap.Config.ARGB_8888)
+            val at = if (utc > 0) utc * 1000L else System.currentTimeMillis()
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.FRANCE)
+                .format(java.util.Date(at))
+            val name = "SSTV_" + stamp + (if (mode.isNotBlank()) "_" + mode.replace(' ', '-') else "") + ".png"
+            val cv = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+                if (Build.VERSION.SDK_INT >= 29)
+                    put(android.provider.MediaStore.Images.Media.RELATIVE_PATH,
+                        android.os.Environment.DIRECTORY_PICTURES + "/MultiRX")
+            }
+            val uri = app.contentResolver.insert(
+                android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv) ?: return@runCatching
+            app.contentResolver.openOutputStream(uri)?.use { out ->
+                bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            }
+            lastShot = name
+        }
+    }
+
+    /** Nom du dernier fichier rangé, pour le dire à l'écran. */
+    @Volatile var lastShot: String? = null
+        private set
 
     /** Le modèle de poste à connecter, quand plusieurs sont allumés. */
     private val _choice = MutableStateFlow(

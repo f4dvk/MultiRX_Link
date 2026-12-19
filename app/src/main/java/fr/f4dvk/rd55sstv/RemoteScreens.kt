@@ -349,20 +349,41 @@ fun SstvRxScreen(model: MainViewModel) {
     val bmp = remember(ui.sstv.version) {
         ui.sstv.pixels?.let { Bitmap.createBitmap(it, 160, 128, Bitmap.Config.ARGB_8888) }
     }
+    /* l'image entière, tirée du poste une fois la réception finie : c'est
+     * elle qu'on montre dès qu'elle est là (19/12/2026) */
+    val full = remember(ui.sstv.shotVersion) {
+        val px = ui.sstv.shotPixels
+        val w = ui.sstv.shotW; val h = ui.sstv.shotH
+        if (px != null && w > 0 && h > 0 && px.size >= w * h)
+            Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888) else null
+    }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Spacer(Modifier.height(2.dp))
         Text("Réception SSTV du poste", color = Color.White, fontSize = 18.sp,
             fontWeight = FontWeight.Bold)
-        Box(Modifier.fillMaxWidth().aspectRatio(160f / 128f)
+        val shown = full ?: bmp
+        val ratio = if (full != null) ui.sstv.shotW.toFloat() / ui.sstv.shotH else 160f / 128f
+        Box(Modifier.fillMaxWidth().aspectRatio(ratio)
             .clip(RoundedCornerShape(10.dp)).background(Panel),
             contentAlignment = Alignment.Center) {
-            if (bmp != null) Image(bmp.asImageBitmap(), "Image SSTV reçue par le poste",
+            if (shown != null) Image(shown.asImageBitmap(), "Image SSTV reçue par le poste",
                 Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds,
                 filterQuality = FilterQuality.Medium)
             else Text(if (connected) "Aucune image chez le poste" else "Liaison coupée",
                 color = Dim)
+        }
+        if (ui.sstv.shotPct >= 0) {
+            Text("Transfert de l'image entière ${ui.sstv.shotPct} % " +
+                 "(${ui.sstv.shotW} x ${ui.sstv.shotH})", color = Orange,
+                fontWeight = FontWeight.SemiBold)
+            LinearProgressIndicator(progress = { ui.sstv.shotPct / 100f },
+                modifier = Modifier.fillMaxWidth().height(6.dp))
+        } else if (full != null) {
+            Text("Image entière ${ui.sstv.shotW} x ${ui.sstv.shotH} " +
+                 (if (ui.sstv.shotMode.isNotBlank()) "(${ui.sstv.shotMode}) " else "") +
+                 "— rangée dans Images/MultiRX", color = Color(0xFF55E08A), fontSize = 12.sp)
         }
         when (ui.sstv.state) {
             1 -> {

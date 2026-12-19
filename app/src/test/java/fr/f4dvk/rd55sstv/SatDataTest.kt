@@ -195,7 +195,8 @@ BROKEN
         assertEquals(2, m.size)                                  // les deux GMSK : même fréquence, même genre
         assertEquals(SatData.DEC_SSTV, m[0].dec)                 // la SSTV passe devant
         assertEquals(SatData.MODE_FM, m[0].mode)                 // le poste l'écoute en FM
-        assertEquals(SatData.DEC_NONE, m[1].dec)                 // GMSK : aucun décodeur
+        // GMSK : le 9k6 que le poste sait lire remplace le 2k4 (19/12/2026)
+        assertEquals(SatData.DEC_TLM9K6, m[1].dec)
         assertEquals("U SSTV", m[0].label)
 
         // déduction et reprise des fréquences enregistrées avant le champ
@@ -203,6 +204,19 @@ BROKEN
         assertEquals(SatData.DEC_CW, SatData.decOf(SatData.MODE_CW, "U balise", ""))
         assertEquals(SatData.DEC_SSTV, SatData.decOf(SatData.MODE_FM, "U voix", "Mode U SSTV"))
         assertEquals(SatData.DEC_NONE, SatData.decOf(SatData.MODE_FM, "V/U relais", "FM repeater"))
+
+        // les modes de télémétrie, d'après le mode et le débit de SatNOGS
+        assertEquals(SatData.DEC_TLM9K6, SatData.decOf(SatData.MODE_DATA, "U TLM 9k6", "", "FSK", 9600.0))
+        assertEquals(SatData.DEC_TLM9K6, SatData.decOf(SatData.MODE_DATA, "U TLM", "", "GMSK", 9600.0))
+        assertEquals(SatData.DEC_TLM4K8, SatData.decOf(SatData.MODE_DATA, "U TLM 4k8", "", "GFSK", 4800.0))
+        assertEquals(SatData.DEC_TLM1K2, SatData.decOf(SatData.MODE_DATA, "U TLM 1k2", "", "FSK", 1200.0))
+        assertEquals(SatData.DEC_APRS, SatData.decOf(SatData.MODE_APRS, "V APRS", "", "AFSK", 1200.0))
+        // hors de portée du poste : la BLU, la bande ou la mise en forme manquent
+        assertEquals(SatData.DEC_OTHER, SatData.decOf(SatData.MODE_DATA, "U TLM", "", "BPSK", 1200.0))
+        assertEquals(SatData.DEC_OTHER, SatData.decOf(SatData.MODE_DATA, "U TLM", "", "GMSK", 2400.0))
+        assertEquals(SatData.DEC_OTHER, SatData.decOf(SatData.MODE_DATA, "U TLM", "", "LoRa", 0.0))
+        assertEquals(SatData.DEC_OTHER, SatData.decOf(SatData.MODE_DATA, "U TLM", "", "DUV", 200.0))
+        assertEquals(SatData.DEC_CW, SatData.decOf(SatData.MODE_CW, "U balise", "", "CW", 0.0))
         val old = JSONObject("""{"d":145825000,"u":145825000,"c":0,"m":1,"n":false,"l":"V APRS"}""")
         assertEquals(SatData.DEC_APRS, SatTx.fromJson(old).dec)
         val round = SatTx.fromJson(JSONObject(SatTx(437180000, 0, 0, SatData.MODE_FM, false,

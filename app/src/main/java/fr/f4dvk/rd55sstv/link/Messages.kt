@@ -246,12 +246,25 @@ data class SstvRx(
     val srcLine: Int = 0,
     val srcHeight: Int = 0,
     val images: Int = 0,
-    val pixels: IntArray? = null, // 160 x 128 ARGB
+    val pixels: IntArray? = null, // 160 x 128 ARGB (l'aperçu, en direct)
     val version: Int = 0,         // change à chaque ligne reçue
+    /* L'image entière que le poste garde dans sa mémoire flash, à la taille
+     * où elle est arrivée : tirée d'un bloc une fois la réception finie,
+     * sans réduction (le tirage ligne à ligne pendant la réception donnait
+     * une image trouée — utilisateur, 19/12/2026). */
+    val shotW: Int = 0,
+    val shotH: Int = 0,
+    val shotMode: String = "",
+    val shotUtc: Long = 0,
+    val shotRows: Int = 0,
+    val shotPixels: IntArray? = null,   // shotW x shotH ARGB, une fois tirée
+    val shotPct: Int = -1,              // -1 au repos, 0..100 pendant le tirage
+    val shotVersion: Int = 0,
 ) {
     override fun equals(other: Any?) = other is SstvRx && other.version == version &&
         other.state == state && other.mode == mode && other.srcLine == srcLine &&
-        other.srcHeight == srcHeight && other.images == images
+        other.srcHeight == srcHeight && other.images == images &&
+        other.shotVersion == shotVersion && other.shotPct == shotPct
     override fun hashCode() = version * 31 + state
 }
 
@@ -339,6 +352,18 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
     private var imgLastState = 0
     private var imgPixels: IntArray? = null
     private var imgVersion = 0
+    /* L'image entière gardée par le poste : son empreinte (ce que SHOTINFO
+     * annonce), l'avancement du tirage et les pixels. */
+    @Volatile private var shotAsked = 0L
+    private var shotKey = ""            // "" : rien de tiré
+    private var shotWant = ""           // l'empreinte en cours de tirage
+    private var shotOff = 0             // octets déjà reçus
+    private var shotW = 0
+    private var shotH = 0
+    private var shotPx: IntArray? = null
+    private var shotVer = 0
+    /** Appelée avec l'image entière dès qu'elle est tirée (enregistrement). */
+    @Volatile var onShot: ((IntArray, Int, Int, String, Long) -> Unit)? = null
     private var reqTick = 0
     /* réveil du poller dès qu'une ligne d'image arrive : la suivante part au
      * rythme des réponses (RTT ~20-60 ms) au lieu du tick fixe — mesuré au
@@ -565,6 +590,13 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
         if (imgWatch) {
             reqTick++
             val now = System.currentTimeMillis()
+            // le tirage de l'image entière passe devant : un bloc par aller-retour
+            if (shotWant.isNotEmpty())
+                return Proto.frame(Proto.SHOTREAD, nextSeq(), Proto.le32(shotOff))
+            if (now - shotAsked > 3_000) {
+                shotAsked = now
+                return Proto.frame(Proto.SHOTINFO, nextSeq())
+            }
             if (now - maxOf(imgInfoAt, imgInfoAsked) > 1_500) {
                 imgInfoAsked = now
                 return Proto.frame(Proto.IMGINFO, nextSeq())
@@ -759,7 +791,8 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
         Proto.MSGSTATE -> "ETAT"; Proto.MSGRX -> "MSG"; Proto.STNRX -> "STATION"
         Proto.HELLO -> "HELLO"; Proto.MSGSEND -> "ENVOI"; Proto.RPTSEND -> "REPORT"
         Proto.SARSEND -> "SARSAT"; Proto.DECRX -> "DECODE"; Proto.IMGINFO -> "IMGINFO"
-        Proto.IMGREAD -> "IMGLIGNE"; Proto.SSTVTX -> "SSTVTX"; Proto.MODESET -> "MODE"
+        Proto.IMGREAD -> "IMGLIGNE"; Proto.SHOTINFO -> "IMGETAT"
+        Proto.SHOTREAD -> "IMGBLOC"; Proto.SSTVTX -> "SSTVTX"; Proto.MODESET -> "MODE"
         Proto.HFREAD -> "HF"
         else -> "0x%02X".format(type)
     }
@@ -978,6 +1011,70 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
             _state.update { it.copy(sstv = it.sstv.copy(state = stt, mode = mode,
                 srcLine = srcLine, srcHeight = srcHeight, images = images,
                 pixels = imgPixels, version = imgVersion)) }
+            return
+        }
+        if (type == Proto.SHOTINFO) {
+            val p = r.payload
+            if (p.size < 31) return
+            fun u16(a: Int) = (p[a].toInt() and 0xFF) or ((p[a + 1].toInt() and 0xFF) shl 8)
+            val stt = p[0].toInt() and 0xFF
+            if (stt != 2) return
+            val w = u16(1); val h = u16(3)
+            val srcW = u16(6); val srcH = u16(8)
+            val rows = u16(10)
+            val utc = (p[12].toLong() and 0xFF) or ((p[13].toLong() and 0xFF) shl 8) or
+                ((p[14].toLong() and 0xFF) shl 16) or ((p[15].toLong() and 0xFF) shl 24)
+            val mode = str(p, 16, 14)
+            if (w <= 0 || h <= 0 || w > 640 || h > 512) return
+            val key = "$w/$h/$rows/$utc/$mode"
+            _state.update { it.copy(sstv = it.sstv.copy(shotW = w, shotH = h, shotMode = mode,
+                shotUtc = utc, shotRows = rows, srcHeight = if (srcH > 0) srcH else it.sstv.srcHeight)) }
+            if (key == shotKey || key == shotWant) return
+            // une image nouvelle : on la tire d'un bloc, sans réduction
+            shotWant = key
+            shotOff = 0
+            shotW = w; shotH = h
+            shotPx = IntArray(w * h)
+            _state.update { it.copy(sstv = it.sstv.copy(shotPct = 0)) }
+            kick.trySend(Unit)
+            return
+        }
+        if (type == Proto.SHOTREAD) {
+            val p = r.payload
+            if (p.size < 4 || shotWant.isEmpty()) return
+            val off = (p[0].toInt() and 0xFF) or ((p[1].toInt() and 0xFF) shl 8) or
+                ((p[2].toInt() and 0xFF) shl 16) or ((p[3].toInt() and 0xFF) shl 24)
+            val n = p.size - 4
+            val px = shotPx
+            val total = shotW * shotH * 2
+            if (px == null || off != shotOff || n <= 0) {    // réponse en retard, ou plus rien
+                if (n <= 0) { shotWant = ""; _state.update { it.copy(sstv = it.sstv.copy(shotPct = -1)) } }
+                return
+            }
+            var i = 0
+            var at = off / 2
+            while (i + 1 < n && at < px.size) {              // RGB565 petit-boutien → ARGB
+                val v = (p[4 + i].toInt() and 0xFF) or ((p[5 + i].toInt() and 0xFF) shl 8)
+                val rr = ((v ushr 11) and 0x1F) * 255 / 31
+                val gg = ((v ushr 5) and 0x3F) * 255 / 63
+                val bb = (v and 0x1F) * 255 / 31
+                px[at++] = (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
+                i += 2
+            }
+            shotOff = off + n
+            if (shotOff >= total) {
+                shotKey = shotWant
+                shotWant = ""
+                shotVer++
+                val st = _state.value.sstv
+                _state.update { it.copy(sstv = it.sstv.copy(shotPixels = px, shotPct = -1,
+                    shotVersion = shotVer)) }
+                onShot?.invoke(px, shotW, shotH, st.shotMode, st.shotUtc)
+            } else {
+                _state.update { it.copy(sstv = it.sstv.copy(
+                    shotPct = (shotOff.toLong() * 100 / total).toInt())) }
+                kick.trySend(Unit)
+            }
             return
         }
         if (type == Proto.IMGREAD) {

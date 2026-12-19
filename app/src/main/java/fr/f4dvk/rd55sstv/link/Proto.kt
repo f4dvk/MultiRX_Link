@@ -49,6 +49,9 @@ object Proto {
     const val CHDEL = 0x23     // supprimer un canal
     const val TIMESET = 0x24   // l'heure du téléphone (UTC), pour les satellites
     const val HFREAD = 0x25    // récepteur HF, messages FT8 et texte CW / RTTY
+    const val SHOTINFO = 0x26  // l'image SSTV gardée par le poste, pleine taille
+    const val SHOTREAD = 0x28  // un morceau de cette image (RGB565, 184 octets)
+                               // (0x27 = PTT du RM-08)
     const val PTT = 0x27       // alternat de l'appli (1 = émission, répété ; 0 = relâché)
     const val AUDIO = 0x29     // poste -> appli : son reçu (prédicteur 2, index 1, 160 octets ADPCM IMA 8 kHz)
     const val POSSET = 0x26    // la position du téléphone, pour les postes sans GPS (16 octets)

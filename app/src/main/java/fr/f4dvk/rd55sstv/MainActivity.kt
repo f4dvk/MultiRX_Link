@@ -168,11 +168,19 @@ private fun Tabs(model: MainViewModel) {
                                  (if (tag.isNotEmpty()) tag
                                   else if (linkUi.radio == fr.f4dvk.rd55sstv.link.RadioChoice.MINI) "UV-5R Mini"
                                   else linkUi.status.modelName)
-                             else androidx.compose.ui.res.stringResource(R.string.app_name),
+                             else androidx.compose.ui.res.stringResource(R.string.app_name) + "  " +
+                                 fr.f4dvk.rd55sstv.BuildConfig.VERSION_NAME,
                             fontSize = 11.sp, color = Color(0xFF7F8FA6), maxLines = 1)
                     }
                 }
                 androidx.compose.material3.DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    // la version installée, en tête : les volets débordent
+                    // l'écran et un pied de menu reste invisible (19/12/2026)
+                    Text(androidx.compose.ui.res.stringResource(R.string.app_name) + " " +
+                             fr.f4dvk.rd55sstv.BuildConfig.VERSION_NAME,
+                        fontSize = 12.sp, color = Color(0xFF7F8FA6),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    androidx.compose.material3.HorizontalDivider(color = Color(0xFF2A3442))
                     shown.forEach { (id, label) ->
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text(label, fontSize = 16.sp,
