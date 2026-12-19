@@ -7,11 +7,12 @@ appareils**, chacun reconnu à sa réponse d'interrogation.
 | Modèle annoncé | Poste |
 |---|---|
 | 1 | RD-55 Pro |
-| 2 | MultiRX (poste à trois VFO) |
+| 2 | RT-950 (poste à trois VFO) |
 | 3 | UV-5R Mini |
 | 4 | RM-08 (deux VFO) |
 
-Les onglets s'affichent selon ce que le poste sait faire : les fonctions
+Les onglets sont rangés par ordre alphabétique et s'affichent selon ce que
+le poste sait faire : les fonctions
 propres aux postes à écran reporté (Satellites, HF) restent cachées
 ailleurs, la tuile d'alternat et de son par le téléphone n'apparaît que
 sur le poste qui la gère, le nombre de VFO suit le modèle.
@@ -20,6 +21,15 @@ sur le poste qui la gère, le nombre de VFO suit le modèle.
 
 - **Liaison** : module « WX_UART2BLE » du RD-55 ou module « walkie-talkie »
   des autres postes (passé à 115 200 bauds), service FFE0.
+- **Choix du poste** : le module du RT-950 et celui du RM-08 annoncent le
+  même nom, « walkie-talkie », et ce nom ne peut pas être changé (le poste
+  n'a aucune commande pour cela, et la caractéristique du nom est en lecture
+  seule dans le module). Chaque poste est donc retenu sous l'adresse de son
+  module : son modèle est appris à la première interrogation, il reçoit le
+  nom qu'on veut lui donner, et le menu du bouton de connexion laisse viser
+  ce poste-là et pas un autre — y compris entre deux postes du même modèle,
+  encore inconnus, départagés par la fin de leur adresse. Le modèle se
+  corrige à la main si la reconnaissance se trompe.
 - **Messages** : écriture, accusés, historique, position.
 - **Canaux** : lecture, édition, tri par distance, locator.
 - **Écran** : copie de l'écran principal du poste, alternat et son par le

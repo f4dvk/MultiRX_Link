@@ -37,7 +37,7 @@ data class Repeater(
     val band: Int get() = Relais.band(rxHz)
 
     /**
-     * Les postes de l'appli (RD-55, MultiRX, RM-08, UV-5R Mini) savent s'en servir :
+     * Les postes de l'appli (RD-55, RT-950, RM-08, UV-5R Mini) savent s'en servir :
      * phonie FM, sortie et entrée dans le 2 m ou le 70 cm (un transpondeur
      * entre ces deux bandes en fait partie). Les relais seulement numériques
      * et les autres bandes ne sont jamais proposés.

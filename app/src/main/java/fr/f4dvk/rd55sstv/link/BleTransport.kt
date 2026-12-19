@@ -25,7 +25,7 @@ import java.util.UUID
 enum class RadioChoice(val label: String) {
     ANY("Premier poste trouvé"),
     RD55("RD-55 Pro"),
-    WALKIE("MultiRX / RM-08"),
+    WALKIE("RT-950 / RM-08"),
     MINI("UV-5R Mini / autre");
 
     companion object {
@@ -102,20 +102,35 @@ class BleTransport(private val context: Context) : Transport {
     /** Postes vus par la derniere recherche qui n'etaient pas le modele demande. */
     var others = 0
 
+    /** Tous les postes vus par la dernière recherche : adresse -> nom annoncé.
+     *  De quoi choisir entre deux postes du même modèle qui ne se sont encore
+     *  jamais présentés (leur modèle n'est connu qu'une fois connecté). */
+    val candidates = LinkedHashMap<String, String>()
+
     /** Le modèle du poste trouvé, d'après son annonce. */
     var kind = RadioChoice.ANY
         private set
 
+    /** L'adresse et le nom annoncé du poste trouvé : de quoi le reconnaître
+     *  la prochaine fois (KnownRadios), les deux modules s'appelant pareil. */
+    var foundAddress = ""
+        private set
+    var foundName = ""
+        private set
+
     /**
      * Cherche le poste ; null s'il n'est pas vu dans le temps donne. Avec
-     * [want], seul un poste de ce modele est pris (les autres sont comptes).
+     * [want], seul un poste de ce modele est pris (les autres sont comptes) ;
+     * avec [address], seul le poste de cette adresse, quel que soit [want].
      */
-    suspend fun find(timeoutMs: Long = 15_000, want: RadioChoice = RadioChoice.ANY): BluetoothDevice? {
+    suspend fun find(timeoutMs: Long = 15_000, want: RadioChoice = RadioChoice.ANY,
+                     address: String? = null): BluetoothDevice? {
         val scanner = adapter?.bluetoothLeScanner ?: return null
         val found = CompletableDeferred<BluetoothDevice>()
         val addresses = HashSet<String>()
         val skipped = HashSet<String>()
         seen = 0; scanError = 0; others = 0
+        synchronized(candidates) { candidates.clear() }
         val cb = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 synchronized(addresses) { addresses.add(result.device.address); seen = addresses.size }
@@ -126,8 +141,17 @@ class BleTransport(private val context: Context) : Transport {
                 val raw = result.scanRecord?.bytes?.let { String(it, Charsets.ISO_8859_1) } ?: ""
                 if (name == NAME || raw.contains(NAME) || name.equals(NAME_WALKIE, ignoreCase = true) ||
                     uuids.contains(ParcelUuid(SERVICE))) {
-                    if (want == RadioChoice.ANY || RadioChoice.of(name, raw) == want) {
-                        if (!found.isCompleted) kind = RadioChoice.of(name, raw)
+                    synchronized(candidates) {
+                        candidates[result.device.address] = name ?: ""
+                    }
+                    val ok = if (address != null) result.device.address == address
+                             else want == RadioChoice.ANY || RadioChoice.of(name, raw) == want
+                    if (ok) {
+                        if (!found.isCompleted) {
+                            kind = RadioChoice.of(name, raw)
+                            foundAddress = result.device.address
+                            foundName = name ?: ""
+                        }
                         found.complete(result.device)
                     }
                     else synchronized(addresses) { skipped.add(result.device.address); others = skipped.size }

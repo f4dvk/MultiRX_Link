@@ -94,7 +94,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Les volets dans l'ordre du menu : numéro (celui de `tab`), titre. */
+/** Les volets du menu, rangés par ordre alphabétique de leur titre : les
+ *  accents comptent pour leur lettre (« Écran » à la lettre E), d'où le
+ *  classement du français et non celui des codes de caractères. */
+private val TabOrder: Comparator<Pair<Int, String>> =
+    compareBy(java.text.Collator.getInstance(java.util.Locale.FRENCH)) { it.second }
+
+/** Les volets : numéro (celui de `tab`), titre. */
 private val AllTabs = listOf(
     9 to "Écran", 10 to "Canaux", 13 to "Relais", 11 to "Satellites", 12 to "HF", 0 to "Photo",
     8 to "RX SSTV", 1 to "Messages", 2 to "ADRASEC", 3 to "Carte", 4 to "Stations", 5 to "Trafic",
@@ -104,7 +110,7 @@ private val AllTabs = listOf(
  *  (satellites, récepteur HF). */
 private val ExtraTabs = setOf(11, 12)
 /** Le volet Canaux : seulement quand le poste connecté donne ses canaux par
- *  la liaison (MultiRX, RM-08, UV-5R Mini, RD-55 à partir du firmware du locator). */
+ *  la liaison (RT-950, RM-08, UV-5R Mini, RD-55 à partir du firmware du locator). */
 private const val ChannelsTab = 10
 
 /** Les volets de l'appli, sous le bandeau (poste, fréquence, connexion). */
@@ -137,10 +143,13 @@ private fun Tabs(model: MainViewModel) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically) {
             // le menu des volets, en haut à gauche : le bouton montre le volet ouvert
+            val radios by model.radios.collectAsStateWithLifecycle()
+            val pinnedAddr by model.pinned.collectAsStateWithLifecycle()
             val multi = linkUi.status.isMultiRx
             val hasChannels = linkUi.channels.count >= 0
             val shown = AllTabs.filter { (id, _) ->
                 (multi || id !in ExtraTabs) && (hasChannels || id != ChannelsTab) }
+                .sortedWith(TabOrder)
             var menu by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
             Box {
                 Row(Modifier.clip(RoundedCornerShape(8.dp)).background(Panel)
@@ -153,8 +162,11 @@ private fun Tabs(model: MainViewModel) {
                         Text(AllTabs.firstOrNull { it.first == tab }?.second ?: "", fontSize = 16.sp,
                             fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1)
                         // le nom du poste connecté (son état l'annonce), celui de l'appli sinon
+                        // l'étiquette donnée au poste prime sur le nom du modèle
+                        val tag = radios.firstOrNull { it.address == linkUi.address }?.label ?: ""
                         Text(if (linkUi.status.at != 0L)
-                                 (if (linkUi.radio == fr.f4dvk.rd55sstv.link.RadioChoice.MINI) "UV-5R Mini"
+                                 (if (tag.isNotEmpty()) tag
+                                  else if (linkUi.radio == fr.f4dvk.rd55sstv.link.RadioChoice.MINI) "UV-5R Mini"
                                   else linkUi.status.modelName)
                              else androidx.compose.ui.res.stringResource(R.string.app_name),
                             fontSize = 11.sp, color = Color(0xFF7F8FA6), maxLines = 1)
@@ -189,6 +201,19 @@ private fun Tabs(model: MainViewModel) {
             // plusieurs sont allumés
             val choice by model.choice.collectAsStateWithLifecycle()
             var pickRadio by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            // l'adresse du poste dont on change l'étiquette, null = aucun
+            var rename by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf<String?>(null) }
+            radios.firstOrNull { it.address == rename }?.let { r ->
+                RenameRadio(r,
+                    onApply = { lbl, mdl ->
+                        model.renameRadio(r.address, lbl)
+                        model.forceRadioModel(r.address, mdl)
+                        rename = null
+                    },
+                    onForget = { model.forgetRadio(r.address); rename = null },
+                    onDismiss = { rename = null })
+            }
             Box {
             androidx.compose.material3.DropdownMenu(expanded = pickRadio, onDismissRequest = { pickRadio = false }) {
                 Text("Quel poste connecter ?", color = Color(0xFF7F8FA6), fontSize = 12.sp,
@@ -206,6 +231,83 @@ private fun Tabs(model: MainViewModel) {
                             }
                             askMsg.launch(wanted)
                         })
+                }
+                /* Les postes déjà connectés, reconnus à l'adresse de leur
+                 * module : deux postes peuvent s'annoncer sous le même nom
+                 * (« walkie-talkie »), leur adresse les sépare. */
+                if (radios.isNotEmpty()) {
+                    androidx.compose.material3.HorizontalDivider(color = Color(0xFF2A3340))
+                    Text("Postes déjà connectés", color = Color(0xFF7F8FA6), fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    radios.forEach { r ->
+                        val on = r.address == pinnedAddr
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text((if (on) "✓ " else "    ") + r.title, fontSize = 16.sp,
+                                            color = if (on) Orange else Color.White, maxLines = 1)
+                                        Text("    " + (if (r.label.isEmpty()) r.tail
+                                                       else r.modelName + " " + r.tail),
+                                            fontSize = 11.sp, color = Color(0xFF7F8FA6), maxLines = 1)
+                                    }
+                                    Text("✎", fontSize = 18.sp, color = Color(0xFF7F8FA6),
+                                        modifier = Modifier.padding(start = 10.dp)
+                                            .clickable { pickRadio = false; rename = r.address })
+                                }
+                            },
+                            onClick = {
+                                pickRadio = false
+                                model.setPinned(r.address)
+                                pending = {
+                                    fr.f4dvk.rd55sstv.link.LinkService.start(context)
+                                    model.messages.start()
+                                }
+                                askMsg.launch(wanted)
+                            })
+                    }
+                }
+                /* Les postes vus à la dernière recherche dont on ne sait pas
+                 * encore le modèle (jamais connectés) : deux postes identiques
+                 * se départagent alors par leur adresse, et chacun peut
+                 * recevoir son nom. */
+                val fresh = linkUi.seenRadios.filter { (a, _) -> radios.none { it.address == a } }
+                if (fresh.isNotEmpty()) {
+                    androidx.compose.material3.HorizontalDivider(color = Color(0xFF2A3340))
+                    Text("Postes vus, encore inconnus", color = Color(0xFF7F8FA6), fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+                    fresh.forEach { (addr, nm) ->
+                        androidx.compose.material3.DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("    " + (if (addr == pinnedAddr) "✓ " else "") +
+                                             nm.ifEmpty { "poste" }, fontSize = 16.sp,
+                                            color = if (addr == pinnedAddr) Orange else Color.White,
+                                            maxLines = 1)
+                                        Text("    " + addr.takeLast(5), fontSize = 11.sp,
+                                            color = Color(0xFF7F8FA6), maxLines = 1)
+                                    }
+                                    Text("✎", fontSize = 18.sp, color = Color(0xFF7F8FA6),
+                                        modifier = Modifier.padding(start = 10.dp)
+                                            .clickable {
+                                                pickRadio = false
+                                                model.noteRadio(addr, nm)
+                                                rename = addr
+                                            })
+                                }
+                            },
+                            onClick = {
+                                pickRadio = false
+                                model.noteRadio(addr, nm)
+                                model.setPinned(addr)
+                                pending = {
+                                    fr.f4dvk.rd55sstv.link.LinkService.start(context)
+                                    model.messages.start()
+                                }
+                                askMsg.launch(wanted)
+                            })
+                    }
                 }
             }
             Button(

@@ -89,6 +89,56 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _choice.value = c
         messages.choice = c
         prefs.edit().putInt("choice", c.ordinal).apply()
+        setPinned(null)                 // un modèle demandé : plus de poste visé
+    }
+
+    /* ------------------------- Les postes connus -------------------------
+     * Le module du RT-950 et celui du RM-08 s'annoncent sous le même nom,
+     * « walkie-talkie », et ce nom n'est pas modifiable (essayé sur le poste
+     * le 19/12/2026). Leur adresse Bluetooth, elle, est propre à chacun :
+     * dès qu'un poste a répondu une fois, l'appli sait à quel modèle
+     * correspond cette adresse et peut viser ce poste-là. */
+    val known = fr.f4dvk.rd55sstv.link.KnownRadios(app)
+    private val _radios = MutableStateFlow(known.all())
+    val radios: StateFlow<List<fr.f4dvk.rd55sstv.link.KnownRadios.Known>> = _radios
+
+    /** Le poste visé par son adresse, ou null : la recherche ne prend que lui. */
+    private val _pinned = MutableStateFlow(prefs.getString("pinned", null)?.takeIf { it.isNotEmpty() })
+    val pinned: StateFlow<String?> = _pinned
+
+    fun setPinned(address: String?) {
+        _pinned.value = address
+        messages.pinned = address
+        messages.pinnedLabel = address?.let { a ->
+            _radios.value.firstOrNull { it.address == a }?.title ?: ""
+        } ?: ""
+        prefs.edit().putString("pinned", address ?: "").apply()
+    }
+
+    fun renameRadio(address: String, label: String) {
+        known.rename(address, label)
+        _radios.value = known.all()
+        if (_pinned.value == address) setPinned(address)      // l'étiquette des messages suit
+    }
+
+    /** Range un poste vu à la recherche mais encore jamais connecté : son
+     *  modèle reste inconnu, mais il peut déjà recevoir un nom et être visé. */
+    fun noteRadio(address: String, name: String) {
+        known.remember(address, name, 0)
+        _radios.value = known.all()
+    }
+
+    /** Corrige le modèle d'un poste (0 = ce qu'il annonce lui-même). */
+    fun forceRadioModel(address: String, model: Int) {
+        known.force(address, model)
+        _radios.value = known.all()
+        if (_pinned.value == address) setPinned(address)
+    }
+
+    fun forgetRadio(address: String) {
+        known.forget(address)
+        _radios.value = known.all()
+        if (_pinned.value == address) setPinned(null)
     }
 
     /** La liste des relais (onglet Relais). */
@@ -122,6 +172,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         messages.choice = _choice.value
+        setPinned(_pinned.value)              // le poste visé au dernier lancement
+        messages.onRadioSeen = { address, name, model ->
+            known.remember(address, name, model)
+            _radios.value = known.all()
+        }
+        messages.modelOf = { address -> known.forcedOf(address) }
         if (_posRead.value) _posRead.value = PhonePosition.start(app)
         viewModelScope.launch {
             while (true) {

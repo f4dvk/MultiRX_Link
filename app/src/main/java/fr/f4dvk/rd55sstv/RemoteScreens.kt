@@ -439,3 +439,72 @@ fun SstvRxScreen(model: MainViewModel) {
 @Composable
 private fun Modifier.horizontalScrollRow(): Modifier =
     this.horizontalScroll(rememberScrollState())
+
+/** Le nom d'un modèle annoncé, pour le dialogue d'étiquette. */
+private fun nameOfModel(m: Int): String = when (m) {
+    1 -> "RD-55 Pro"; 2 -> "RT-950"; 3 -> "UV-5R Mini"; 4 -> "RM-08"; else -> "inconnu"
+}
+
+/**
+ * Étiquette d'un poste connu (menu « Quel poste connecter ? »).
+ *
+ * Les modules du RT-950 et du RM-08 s'annoncent tous deux « walkie-talkie »
+ * et ce nom ne peut pas être changé dans le module : l'appli les distingue
+ * donc par l'adresse, et laisse nommer chaque poste comme son propriétaire
+ * l'appelle.
+ */
+@Composable
+internal fun RenameRadio(
+    radio: fr.f4dvk.rd55sstv.link.KnownRadios.Known,
+    onApply: (String, Int) -> Unit,
+    onForget: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var s by remember { mutableStateOf(radio.label) }
+    var m by remember { mutableStateOf(radio.forced) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Panel,
+        title = { Text("Nom de ce poste", color = Color.White, fontSize = 17.sp) },
+        text = {
+            Column {
+                Text("${radio.modelName} · adresse ${radio.address}",
+                    color = Dim, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = s, onValueChange = { s = it.take(24) },
+                    singleLine = true,
+                    label = { Text("Étiquette (vide = le modèle)", fontSize = 12.sp) },
+                    modifier = Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+                /* Deux postes peuvent annoncer le même modèle : si celui-ci
+                 * est faux (un RM-08 pris pour un RT-950, ou l'inverse), il
+                 * se corrige ici et l'appli s'y tient. */
+                Text("Modèle", color = Dim, fontSize = 12.sp)
+                Column {
+                    listOf(0 to "Celui qu'il annonce (${nameOfModel(radio.model)})",
+                           2 to "RT-950", 4 to "RM-08",
+                           1 to "RD-55 Pro", 3 to "UV-5R Mini").forEach { (v, lbl) ->
+                        Row(verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().clickable { m = v }
+                                .padding(vertical = 3.dp)) {
+                            Text(if (m == v) "◉" else "○", color = if (m == v) Orange else Dim,
+                                fontSize = 15.sp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(lbl, color = if (m == v) Orange else Color.White, fontSize = 14.sp)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { onApply(s, m) }) {
+                Text("Enregistrer", color = Orange)
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onForget) {
+                Text("Oublier ce poste", color = Dim)
+            }
+        })
+}

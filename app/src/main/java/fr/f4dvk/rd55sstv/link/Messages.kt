@@ -82,7 +82,7 @@ data class RadioStatus(
     val hfOpen: Boolean get() = hf >= 0 && (hf and 0x80) != 0
 
     /** Nom du poste connecté, pour le titre de l'appli. */
-    val modelName: String get() = when (model) { 4 -> "RM-08"; 2 -> "MultiRX"; 3 -> "UV-5R Mini"; else -> "RD-55" }
+    val modelName: String get() = when (model) { 4 -> "RM-08"; 2 -> "RT-950"; 3 -> "UV-5R Mini"; else -> "RD-55" }
 
     /** Nombre de VFO à l'écran du poste : deux sur le RM-08. */
     val vfoCount: Int get() = if (model == 4) 2 else 3
@@ -265,6 +265,8 @@ data class MsgUi(
     val traffic: List<String> = emptyList(),   // trafic APRS entendu (stations/télémétrie/statut), récent en tête
     val status: RadioStatus = RadioStatus(),   // fréquence, RSSI, mode (POLL vide)
     val radio: RadioChoice = RadioChoice.ANY,  // le poste trouvé, d'après son annonce Bluetooth
+    val address: String = "",                  // l'adresse de son module (les noms sont tous pareils)
+    val seenRadios: List<Pair<String, String>> = emptyList(), // postes vus à la dernière recherche : adresse, nom
     val decoded: List<DecEntry> = emptyList(), // miroir du journal des décodeurs, récent en tête
     val sstv: SstvRx = SstvRx(),               // l'image SSTV reçue par le poste
     val panel: RadioPanel = RadioPanel(),      // l'écran du RM-08 (onglet Écran)
@@ -293,6 +295,21 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
 
     /** Le modèle de poste à chercher (choisi au bouton Connexion). */
     @Volatile var choice: RadioChoice = RadioChoice.ANY
+
+    /** Un poste connu, visé par l'adresse de son module : [choice] est alors
+     *  laissé de côté (KnownRadios). "" ou null = par modèle, comme avant. */
+    @Volatile var pinned: String? = null
+    /** Comment l'appeler dans les messages ("Le mobile introuvable"). */
+    @Volatile var pinnedLabel: String = ""
+
+    /** Un poste a répondu : son adresse, son nom annoncé et son modèle, pour
+     *  que l'appli le reconnaisse la prochaine fois. */
+    var onRadioSeen: ((String, String, Int) -> Unit)? = null
+
+    /** Le modèle imposé à la main pour une adresse (0 = celui qu'il annonce) :
+     *  de quoi corriger une reconnaissance fausse. */
+    var modelOf: ((String) -> Int)? = null
+    @Volatile private var seenModel = 0
 
     /* La position du téléphone pour le poste (POSSET) : la dernière donnée,
      * renvoyée quand elle change (5 s au moins entre deux) et toutes les 30 s. */
@@ -390,18 +407,29 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                 _state.update { it.copy(link = LinkState.Searching) }
                 if (!t.bluetoothOn) throw TransferException("Bluetooth du téléphone éteint")
                 val want = choice
-                val dev = t.find(want = want) ?: throw TransferException(when {
+                val pin = pinned?.takeIf { it.isNotEmpty() }
+                val who = pinnedLabel.ifEmpty { "Le poste choisi" }
+                val dev = t.find(want = want, address = pin).also {
+                    val list = synchronized(t.candidates) { t.candidates.toList() }
+                    _state.update { s -> s.copy(seenRadios = list) }
+                } ?: throw TransferException(when {
+                    pin != null && t.others > 0 ->
+                        "$who introuvable (${t.others} autre(s) poste(s) vu(s))"
+                    pin != null -> "$who introuvable : son Bluetooth est-il allumé ?"
                     want != RadioChoice.ANY && t.others > 0 ->
                         "${want.label} introuvable (${t.others} autre(s) poste(s) vu(s))"
                     want != RadioChoice.ANY -> "${want.label} introuvable : son Bluetooth est-il allumé ?"
                     else -> "poste introuvable : Service → BT → ON ?"
                 })
-                t.connect(dev) { t.find(timeoutMs = 6_000, want = want) }
+                seenModel = 0
+                t.connect(dev) { t.find(timeoutMs = 6_000, want = want, address = pin) }
                 link = t
                 // chunk 202 = MTU négocié à 247 ; chunk 20 = repli MTU 23,
                 // l'envoi d'image est alors ~10x plus lent (diagnostic)
                 log("connecté au poste (MTU ${t.mtu}, écritures de ${t.chunk} o)")
-                _state.update { it.copy(link = LinkState.Connected, note = "", radio = t.kind) }
+                _state.update { it.copy(link = LinkState.Connected, note = "", radio = t.kind,
+                                        address = t.foundAddress) }
+                onRadioSeen?.invoke(t.foundAddress, t.foundName, 0)   // vu, modèle encore inconnu
                 // rattrapage : où en est l'ack (le poste a continué sans nous)
                 t.write(Proto.frame(Proto.MSGSTATE, nextSeq()))
                 // l'heure du téléphone : les satellites en ont besoin sans GPS
@@ -766,13 +794,26 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                     // l'UV-5R Mini se dit « 1 » (il parle comme un RD-55) : on le
                     // reconnaît à son annonce Bluetooth ; 3 = UV-5R Mini
                     model = (if (p.size >= 12) p[11].toInt() and 0xFF else 1).let { m ->
-                        if (m == 1 && it.radio == RadioChoice.MINI) 3 else m },
+                        val auto = if (m == 1 && it.radio == RadioChoice.MINI) 3 else m
+                        val set = modelOf?.invoke(it.address) ?: 0
+                        if (set > 0) set else auto
+                    },
                     ssb = if (p.size >= 13) p[12].toInt() and 0xFF else -1,
                     sats = if (p.size >= 18) p[13].toInt() and 0xFF else -1,
                     satMade = if (p.size >= 18) ((p[14].toLong() and 0xFF) or ((p[15].toLong() and 0xFF) shl 8) or
                         ((p[16].toLong() and 0xFF) shl 16) or ((p[17].toLong() and 0xFF) shl 24)) else 0,
                     hf = if (p.size >= 19) p[18].toInt() and 0xFF else -1,
                     at = System.currentTimeMillis())) }
+                /* le modèle est rangé sous l'adresse du module : la prochaine
+                 * recherche saura lequel des « walkie-talkie » est lequel */
+                val now = _state.value
+                /* ce que le poste annonce de lui-même, sans la correction à la
+                 * main : c'est cela qu'on retient sous son adresse */
+                val said = if (p.size >= 12) (p[11].toInt() and 0xFF) else 1
+                if (said > 0 && said != seenModel && now.address.isNotEmpty()) {
+                    seenModel = said
+                    onRadioSeen?.invoke(now.address, "", said)
+                }
             }
             pollFast = false
             return
