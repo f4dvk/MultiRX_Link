@@ -37,12 +37,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Panel = Color(0xFF14233A)
-private val Blue = Color(0xFF2F7BFF)
-private val Orange = Color(0xFFFF8200)
-private val Dim = Color(0xFF7F8FA6)
-private val Green = Color(0xFF55E08A)
-private val Red = Color(0xFFFF6B5E)
+private val Panel get() = Pal.card
+private val Blue get() = Pal.prim
+private val Orange get() = Pal.acc2
+private val Dim get() = Pal.dim
+private val Green get() = Pal.ok
+private val Red get() = Pal.bad
 
 /**
  * Onglet Messages : messages et reports APRS à travers le poste. Toute la
@@ -69,7 +69,7 @@ fun MessagesScreen(model: MainViewModel) {
         Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Messages APRS", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text("Messages APRS", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Pal.txt)
 
         Text(
             when (val l = ui.link) {
@@ -83,7 +83,7 @@ fun MessagesScreen(model: MainViewModel) {
         // état de l'ack, tenu par le poste (repoussé à chaque changement,
         // relu à chaque reconnexion)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Panel).padding(12.dp)) {
-            Text("Dernier envoi", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("Dernier envoi", color = Pal.txt, fontWeight = FontWeight.SemiBold)
             Text(ui.ack.label, color = when (ui.ack.state) {
                 2 -> Green; 3 -> Red; 1 -> Orange; else -> Dim
             }, fontSize = 14.sp)
@@ -92,7 +92,7 @@ fun MessagesScreen(model: MainViewModel) {
 
         // message libre
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Message", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("Message", color = Pal.txt, fontWeight = FontWeight.SemiBold)
             if (contacts.isNotEmpty()) Row(
                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 contacts.take(4).forEach { c ->
@@ -117,7 +117,7 @@ fun MessagesScreen(model: MainViewModel) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("Reçus par le poste", color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Reçus par le poste", color = Pal.txt, fontWeight = FontWeight.SemiBold)
                 if (ui.received.isNotEmpty())
                     Text("tout effacer", color = Dim, fontSize = 12.sp,
                         modifier = Modifier.clickable { model.messages.clearReceived() })
@@ -128,7 +128,7 @@ fun MessagesScreen(model: MainViewModel) {
             val fmt = SimpleDateFormat("HH:mm", Locale.FRANCE)
             ui.received.forEachIndexed { i, m ->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
-                    .background(if (i == 0) Color(0xFF1C3252) else Panel).padding(12.dp)) {
+                    .background(if (i == 0) Pal.card else Panel).padding(12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(m.src, color = Blue, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -140,7 +140,7 @@ fun MessagesScreen(model: MainViewModel) {
                                     .padding(start = 6.dp))
                         }
                     }
-                    Text(m.text, color = Color.White, fontSize = 17.sp)
+                    Text(m.text, color = Pal.txt, fontSize = 17.sp)
                 }
             }
         }

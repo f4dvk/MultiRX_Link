@@ -59,16 +59,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val RlPanel = Color(0xFF14233A)
-private val RlBlue = Color(0xFF2F7BFF)
-private val RlDim = Color(0xFF7F8FA6)
-private val RlAmber = Color(0xFFFFB400)
-private val RlGreen = Color(0xFF1F7A43)
-private val RlRed = Color(0xFFFF6B5E)
+private val RlPanel get() = Pal.card
+private val RlBlue get() = Pal.prim
+private val RlDim get() = Pal.dim
+private val RlAmber get() = Pal.warn
+private val RlGreen get() = Pal.okBg
+private val RlRed get() = Pal.bad
 
 @Composable
 private fun rlChips() = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = RlGreen, selectedLabelColor = Color.White)
+    selectedContainerColor = RlGreen, selectedLabelColor = Pal.txt)
 
 private fun rlMhz(hz: Long) = "%.4f".format(Locale.US, hz / 1e6)
 private val Cardinal = arrayOf("N", "NE", "E", "SE", "S", "SO", "O", "NO")
@@ -166,7 +166,7 @@ fun RelaisScreen(model: MainViewModel) {
                     SimpleDateFormat("dd/MM/yyyy", Locale.FRANCE).format(Date(repo.at))
                 else -> "${repo.count} relais, liste du " +
                     SimpleDateFormat("dd/MM/yyyy", Locale.FRANCE).format(Date(repo.at))
-            }, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+            }, color = Pal.txt, fontSize = 13.sp, modifier = Modifier.weight(1f))
             Button(onClick = { scope.launch { model.relais.download() } }, enabled = !repo.downloading,
                 colors = ButtonDefaults.buttonColors(containerColor = RlBlue)) {
                 Text(if (repo.count == 0) "Télécharger" else "Mettre à jour")
@@ -230,7 +230,7 @@ fun RelaisScreen(model: MainViewModel) {
                         })
                         Column(Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(c.name.ifEmpty { r.call }, color = Color.White, fontSize = 15.sp,
+                                Text(c.name.ifEmpty { r.call }, color = Pal.txt, fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.width(8.dp))
                                 Text(r.mode, color = if (r.fm) RlGreen else RlAmber, fontSize = 12.sp)
@@ -256,7 +256,7 @@ fun RelaisScreen(model: MainViewModel) {
                                 color = RlDim, fontSize = 12.sp, maxLines = 1)
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(rlMhz(c.rxHz), color = Color.White, fontSize = 15.sp,
+                            Text(rlMhz(c.rxHz), color = Pal.txt, fontSize = 15.sp,
                                 fontFamily = FontFamily.Monospace)
                             Text("%.0f km %s".format(n.km, cardinal(n.azimuth)), color = RlAmber, fontSize = 12.sp)
                         }
@@ -360,7 +360,7 @@ fun PositionScreen(model: MainViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Lire la position du téléphone", color = Color.White, fontSize = 16.sp)
+                Text("Lire la position du téléphone", color = Pal.txt, fontSize = 16.sp)
                 Text("GPS et réseau. Elle centre la recherche des relais.", color = RlDim, fontSize = 12.sp)
             }
             Switch(checked = posOn, onCheckedChange = { if (it) startPos() else model.setPosRead(false) })
@@ -374,7 +374,7 @@ fun PositionScreen(model: MainViewModel) {
             if (f == null) Text(if (posOn) "En attente d'une position…" else "Lecture arrêtée.",
                 color = RlDim, fontSize = 14.sp)
             else {
-                Text("%.5f°  %.5f°".format(Locale.US, f.lat, f.lon), color = Color.White, fontSize = 20.sp,
+                Text("%.5f°  %.5f°".format(Locale.US, f.lat, f.lon), color = Pal.txt, fontSize = 20.sp,
                     fontFamily = FontFamily.Monospace)
                 Text("Locator ${Relais.locator(f.lat, f.lon)}", color = RlAmber, fontSize = 15.sp)
                 Text(buildString {
@@ -394,7 +394,7 @@ fun PositionScreen(model: MainViewModel) {
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Donner la position au poste", color = Color.White, fontSize = 16.sp)
+                Text("Donner la position au poste", color = Pal.txt, fontSize = 16.sp)
                 Text("Pour les postes sans GPS (UV-5R Mini) : leur balise APRS part de là où est le téléphone. " +
                      "Envoyée à chaque changement et toutes les 30 s, liaison connectée.",
                     color = RlDim, fontSize = 12.sp)

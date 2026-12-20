@@ -46,12 +46,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val HfPanel = Color(0xFF14233A)
-private val HfDim = Color(0xFF7F8FA6)
-private val HfGreen = Color(0xFF55E08A)
-private val HfAmber = Color(0xFFFFB340)
-private val HfBlue = Color(0xFF2F7BFF)
-private val HfText = Color(0xFFDDE4EE)
+private val HfPanel get() = Pal.card
+private val HfDim get() = Pal.dim
+private val HfGreen get() = Pal.ok
+private val HfAmber get() = Pal.warn
+private val HfBlue get() = Pal.prim
+private val HfText get() = Pal.txt
 
 /**
  * Onglet HF : le récepteur HF du poste et ses décodeurs. Le poste
@@ -96,7 +96,7 @@ fun HfScreen(model: MainViewModel) {
 
 @Composable
 private fun chipColors() = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = Color(0xFF1F7A43), selectedLabelColor = Color.White)
+    selectedContainerColor = Pal.okBg, selectedLabelColor = Pal.txt)
 
 @Composable
 private fun Header(hf: HfUi, connected: Boolean, oldFirmware: Boolean, noHf: Boolean) {
@@ -116,7 +116,7 @@ private fun Header(hf: HfUi, connected: Boolean, oldFirmware: Boolean, noHf: Boo
             }
             else -> {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("%,.2f".format(Locale.FRANCE, hf.hz / 1000.0), color = Color.White,
+                    Text("%,.2f".format(Locale.FRANCE, hf.hz / 1000.0), color = Pal.txt,
                         fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     Text(" kHz  ", color = HfDim, fontSize = 13.sp)
                     Text(hf.modeName, color = HfBlue, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -184,7 +184,7 @@ private fun TextConsole(hf: HfUi) {
     val scroll = rememberScrollState()
     LaunchedEffect(hf.text.length) { scroll.animateScrollTo(scroll.maxValue) }
     Box(Modifier.fillMaxSize().padding(bottom = 8.dp).clip(RoundedCornerShape(8.dp))
-        .background(Color(0xFF070D16)).padding(10.dp)) {
+        .background(Pal.bg).padding(10.dp)) {
         if (hf.text.isBlank())
             Text("Le texte décodé par le poste (CW, RTTY, trames APRS) s'affiche ici.",
                 color = HfDim, fontSize = 13.sp)

@@ -52,24 +52,26 @@ import fr.f4dvk.rd55sstv.link.RadioStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val Navy = Color(0xFF0B1626)
-private val Panel = Color(0xFF14233A)
-private val Blue = Color(0xFF2F7BFF)
-private val Orange = Color(0xFFFF8200)
-private val Dim = Color(0xFF7F8FA6)
+private val Navy get() = Pal.bg
+private val Panel get() = Pal.card
+private val Blue get() = Pal.prim
+private val Orange get() = Pal.acc2
+private val Dim get() = Pal.dim
 
 /** Couleurs des lignes declog (DL_* de declog.h), thème HUD du poste. */
-private fun lineColor(c: Int): Color = when (c) {
-    1 -> Color.White            // TITLE
+private fun lineColor(c: Int): Color = decLineColor(c)
+
+internal fun decLineColor(c: Int): Color = when (c) {
+    1 -> Pal.txt            // TITLE
     2 -> Orange                 // POS
-    3 -> Color(0xFF9CC2FF)      // INFO
-    4 -> Color(0xFFFF6B5E)      // WARN
+    3 -> Pal.acc      // INFO
+    4 -> Pal.bad      // WARN
     5 -> Dim                    // DIM
-    6 -> Color(0xFF5BE7E0)      // ALT
-    7 -> Color(0xFF55E08A)      // MOVE
-    8 -> Color(0xFFFFD75E)      // METEO
-    9 -> Color(0xFFC79BFF)      // TIME
-    else -> Color(0xFFDDE6F2)   // TEXT
+    6 -> Pal.acc      // ALT
+    7 -> Pal.ok      // MOVE
+    8 -> Pal.warn      // METEO
+    9 -> Pal.mag      // TIME
+    else -> Pal.txt   // TEXT
 }
 
 /**
@@ -82,7 +84,7 @@ fun StatusStrip(status: RadioStatus, connected: Boolean,
                 onSetFreq: ((Long) -> Unit)? = null) {
     val stale = !connected || status.at == 0L ||
         System.currentTimeMillis() - status.at > 3_000
-    val fg = if (stale) Dim else Color.White
+    val fg = if (stale) Dim else Pal.txt
     var pad by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,7 +133,7 @@ fun StatusStrip(status: RadioStatus, connected: Boolean,
             Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
                 for (i in 0 until 8) Box(Modifier.width(4.dp).height((4 + i).dp)
                     .background(if (i < bars && !stale)
-                        (if (i < 5) Color(0xFF55E08A) else Orange)
+                        (if (i < 5) Pal.ok else Orange)
                     else Panel, RoundedCornerShape(1.dp)))
             }
         }
@@ -154,12 +156,12 @@ internal fun FreqPad(onDismiss: () -> Unit, onApply: (Long) -> Unit) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        title = { Text("Nouvelle fréquence", color = Color.White, fontSize = 17.sp) },
+        title = { Text("Nouvelle fréquence", color = Pal.txt, fontSize = 17.sp) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()) {
                 Text(if (s.isEmpty()) "–.– MHz" else "$s MHz",
-                    color = when { s.isEmpty() -> Dim; ok -> Color.White; else -> Orange },
+                    color = when { s.isEmpty() -> Dim; ok -> Pal.txt; else -> Orange },
                     fontSize = 26.sp, fontWeight = FontWeight.Bold,
                     fontFamily = FontFamily.Monospace)
                 Spacer(Modifier.height(12.dp))
@@ -175,7 +177,7 @@ internal fun FreqPad(onDismiss: () -> Unit, onApply: (Long) -> Unit) {
                                     }
                                 },
                                 modifier = Modifier.width(72.dp)) {
-                                Text(k, fontSize = 20.sp, color = Color.White)
+                                Text(k, fontSize = 20.sp, color = Pal.txt)
                             }
                         }
                     }
@@ -193,8 +195,8 @@ internal fun FreqPad(onDismiss: () -> Unit, onApply: (Long) -> Unit) {
 /** Chips : le réglage en cours du poste ressort en vert (comme « Connecté »). */
 @Composable
 private fun chipGreen() = androidx.compose.material3.FilterChipDefaults.filterChipColors(
-    selectedContainerColor = Color(0xFF1F7A43),
-    selectedLabelColor = Color.White)
+    selectedContainerColor = Pal.okBg,
+    selectedLabelColor = Pal.txt)
 
 /**
  * Télécommande des décodeurs : choisir le mode bascule le POSTE (son écran
@@ -231,7 +233,7 @@ fun DecodeScreen(model: MainViewModel) {
                         if (mhz != null && mhz in 18.0..1300.0) scope.launch {
                             // la fréquence s'applique au mode en cours (décodeur
                             // ou FM) ; le poste retient et commute son écran
-                            model.messages.setMode(ui.status.kind,
+                            model.messages.setMode(ui.status.tuneKind,
                                 Math.round(mhz * 1_000_000))
                         }
                     },
@@ -283,7 +285,7 @@ fun DecodeScreen(model: MainViewModel) {
             }
         }
         if (ui.note.isNotEmpty())
-            Text(ui.note, color = Color(0xFFFF6B5E), fontSize = 12.sp)
+            Text(ui.note, color = Pal.bad, fontSize = 12.sp)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("%d trame(s)".format(ui.decoded.size), color = Dim, fontSize = 12.sp,
@@ -325,7 +327,7 @@ private fun DecCard(e: DecEntry, fmt: java.text.SimpleDateFormat) {
                 fontWeight = if (l.color == 1) FontWeight.Bold else FontWeight.Normal)
         }
         if (e.hasGeo) Text("à %.1f km, cap %d°".format(e.distM / 1000.0, e.brg),
-            color = Color(0xFF9CC2FF), fontSize = 12.sp)
+            color = Pal.acc, fontSize = 12.sp)
     }
 }
 
@@ -361,7 +363,7 @@ fun SstvRxScreen(model: MainViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Spacer(Modifier.height(2.dp))
-        Text("Réception SSTV du poste", color = Color.White, fontSize = 18.sp,
+        Text("Réception SSTV du poste", color = Pal.txt, fontSize = 18.sp,
             fontWeight = FontWeight.Bold)
         val shown = full ?: bmp
         val ratio = if (full != null) ui.sstv.shotW.toFloat() / ui.sstv.shotH else 160f / 128f
@@ -383,7 +385,7 @@ fun SstvRxScreen(model: MainViewModel) {
         } else if (full != null) {
             Text("Image entière ${ui.sstv.shotW} x ${ui.sstv.shotH} " +
                  (if (ui.sstv.shotMode.isNotBlank()) "(${ui.sstv.shotMode}) " else "") +
-                 "— rangée dans Images/MultiRX", color = Color(0xFF55E08A), fontSize = 12.sp)
+                 "— rangée dans Images/MultiRX", color = Pal.ok, fontSize = 12.sp)
         }
         when (ui.sstv.state) {
             1 -> {
@@ -395,7 +397,7 @@ fun SstvRxScreen(model: MainViewModel) {
                         modifier = Modifier.fillMaxWidth().height(6.dp))
             }
             2 -> Text("Image complète (${ui.sstv.mode}) — ${ui.sstv.images} reçue(s)",
-                color = Color(0xFF55E08A))
+                color = Pal.ok)
             else -> Text("Mettez le poste en mode SSTV (ci-dessous) pour recevoir.",
                 color = Dim, fontSize = 12.sp)
         }
@@ -410,7 +412,7 @@ fun SstvRxScreen(model: MainViewModel) {
         }
 
         Spacer(Modifier.height(4.dp))
-        Text("Émettre la photo du poste", color = Color.White, fontSize = 16.sp,
+        Text("Émettre la photo du poste", color = Pal.txt, fontSize = 16.sp,
             fontWeight = FontWeight.Bold)
         Text("La photo émise est celle envoyée par l'onglet Photo ; le poste doit être " +
             "en FM, sur la bonne fréquence.", color = Dim, fontSize = 12.sp)
@@ -446,13 +448,13 @@ fun SstvRxScreen(model: MainViewModel) {
                 Text("Émettre maintenant", fontWeight = FontWeight.Bold)
             }
             when (ui.status.sstvState) {
-                2 -> Text("Dernière image : envoyée.", color = Color(0xFF55E08A), fontSize = 12.sp)
+                2 -> Text("Dernière image : envoyée.", color = Pal.ok, fontSize = 12.sp)
                 3 -> Text("Dernière émission arrêtée.", color = Dim, fontSize = 12.sp)
-                4 -> Text("Émission interdite sur cette fréquence.", color = Color(0xFFFF6B5E), fontSize = 12.sp)
-                5 -> Text("Échec de la dernière émission.", color = Color(0xFFFF6B5E), fontSize = 12.sp)
+                4 -> Text("Émission interdite sur cette fréquence.", color = Pal.bad, fontSize = 12.sp)
+                5 -> Text("Échec de la dernière émission.", color = Pal.bad, fontSize = 12.sp)
             }
         }
-        if (ui.note.isNotEmpty()) Text(ui.note, color = Color(0xFFFF6B5E), fontSize = 12.sp)
+        if (ui.note.isNotEmpty()) Text(ui.note, color = Pal.bad, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -486,7 +488,7 @@ internal fun RenameRadio(
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        title = { Text("Nom de ce poste", color = Color.White, fontSize = 17.sp) },
+        title = { Text("Nom de ce poste", color = Pal.txt, fontSize = 17.sp) },
         text = {
             Column {
                 Text("${radio.modelName} · adresse ${radio.address}",
@@ -512,7 +514,7 @@ internal fun RenameRadio(
                             Text(if (m == v) "◉" else "○", color = if (m == v) Orange else Dim,
                                 fontSize = 15.sp)
                             Spacer(Modifier.width(8.dp))
-                            Text(lbl, color = if (m == v) Orange else Color.White, fontSize = 14.sp)
+                            Text(lbl, color = if (m == v) Orange else Pal.txt, fontSize = 14.sp)
                         }
                     }
                 }

@@ -50,12 +50,12 @@ import fr.f4dvk.rd55sstv.link.LinkState
 import fr.f4dvk.rd55sstv.link.MemChannel
 import kotlinx.coroutines.launch
 
-private val ChPanel = Color(0xFF14233A)
-private val ChBlue = Color(0xFF2F7BFF)
-private val ChDim = Color(0xFF7F8FA6)
-private val ChAmber = Color(0xFFFFB400)
-private val ChGreen = Color(0xFF1F7A43)
-private val ChRed = Color(0xFFFF6B5E)
+private val ChPanel get() = Pal.card
+private val ChBlue get() = Pal.prim
+private val ChDim get() = Pal.dim
+private val ChAmber get() = Pal.warn
+private val ChGreen get() = Pal.okBg
+private val ChRed get() = Pal.bad
 
 private fun mhz(hz: Long): String {
     val s = "%d.%06d".format(hz / 1_000_000, hz % 1_000_000)
@@ -101,7 +101,7 @@ fun ChannelsScreen(model: MainViewModel) {
                 !connected -> "Liaison coupée"
                 list.count < 0 -> if (list.loading) "Lecture…" else "Canaux non lus"
                 else -> "${list.count} canal(aux) sur ${list.max - 1}" + if (list.loading) "  · lecture…" else ""
-            }, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            }, color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
             OutlinedButton(onClick = { model.messages.refreshChannels() }, enabled = connected) { Text("Actualiser") }
             Button(onClick = { edit = MemChannel(rxHz = ui.status.freqHz.takeIf { it > 0 } ?: 145_500_000,
                                                  txHz = ui.status.freqHz.takeIf { it > 0 } ?: 145_500_000) },
@@ -127,7 +127,7 @@ fun ChannelsScreen(model: MainViewModel) {
                     Text("%d".format(c.pos + 1), color = if (c.isAprs) ChAmber else ChDim, fontSize = 15.sp,
                         fontFamily = FontFamily.Monospace, modifier = Modifier.width(40.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(c.name.ifEmpty { "(sans nom)" }, color = Color.White, fontSize = 15.sp,
+                        Text(c.name.ifEmpty { "(sans nom)" }, color = Pal.txt, fontSize = 15.sp,
                             fontWeight = FontWeight.Bold, maxLines = 1)
                         val off = c.txHz - c.rxHz
                         Text(buildString {
@@ -140,7 +140,7 @@ fun ChannelsScreen(model: MainViewModel) {
                             grids[c.pos]?.let { append("  $it") }
                         }, color = ChDim, fontSize = 12.sp, maxLines = 1)
                     }
-                    Text(mhz(c.rxHz), color = Color.White, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
+                    Text(mhz(c.rxHz), color = Pal.txt, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
                 }
             }
         }
@@ -156,10 +156,10 @@ fun ChannelsScreen(model: MainViewModel) {
 
 @Composable
 private fun chips() = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = ChGreen, selectedLabelColor = Color.White)
+    selectedContainerColor = ChGreen, selectedLabelColor = Pal.txt)
 
-private val ChCard = Color(0xFF1B2E4B)
-private val ChBack = Color(0xFF0B1626)
+private val ChCard get() = Pal.card
+private val ChBack get() = Pal.bg
 
 /** Un bloc de l'éditeur : un titre discret au-dessus d'un panneau arrondi. */
 @Composable
@@ -182,7 +182,7 @@ private fun Choice(options: List<String>, selected: Int, onPick: (Int) -> Unit) 
                     .background(if (i == selected) ChBlue else Color.Transparent)
                     .clickable { onPick(i) }.padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center) {
-                Text(t, color = if (i == selected) Color.White else ChDim, fontSize = 14.sp,
+                Text(t, color = if (i == selected) Pal.txt else ChDim, fontSize = 14.sp,
                     fontWeight = if (i == selected) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
             }
         }
@@ -196,7 +196,7 @@ private fun TonePicker(label: String, value: Int, onPick: (Int) -> Unit) {
     Box {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { open = true }
                 .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            Text(label, color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
             Text(if (value < 0) "aucune" else "${tone(value)} Hz",
                 color = if (value < 0) ChDim else ChAmber, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
             Text("  ▾", color = ChDim, fontSize = 14.sp)
@@ -250,7 +250,7 @@ internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemCh
                 Text(title ?: when { isNew -> "Nouveau canal"; c0.isAprs -> "Canal APRS (200)"
                                      else -> "Canal ${c0.pos + 1}" }, color = ChDim, fontSize = 13.sp)
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text(if (rxHz != null) mhz(rxHz) else "—", color = Color.White, fontSize = 30.sp,
+                    Text(if (rxHz != null) mhz(rxHz) else "—", color = Pal.txt, fontSize = 30.sp,
                         fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     Text(" MHz", color = ChDim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
                     Spacer(Modifier.weight(1f))
@@ -299,7 +299,7 @@ internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemCh
                                         .background(if (on) ChGreen else ChBack)
                                         .clickable(enabled = rxHz != null) { rxHz?.let { tx = mhz(it + d) } }
                                         .padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                                    Text(t, color = if (on) Color.White else ChDim, fontSize = 14.sp, maxLines = 1,
+                                    Text(t, color = if (on) Pal.txt else ChDim, fontSize = 14.sp, maxLines = 1,
                                         fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
                                 }
                             }
@@ -315,7 +315,7 @@ internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemCh
                 Section("Émission") {
                     Choice(listOf("Basse", "Moyenne", "Haute"), pwr) { pwr = it }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Réception seule", color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text("Réception seule", color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         androidx.compose.material3.Switch(checked = rxOnly, onCheckedChange = { rxOnly = it })
                     }
                 }

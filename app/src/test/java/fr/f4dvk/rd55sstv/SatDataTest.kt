@@ -292,3 +292,30 @@ BROKEN
         }
     }
 }
+
+class PathPointsTest {
+    private fun st(src: String, lat: Double, lon: Double, via: String = "", pos: Boolean = true,
+                   dist: Long? = null, brg: Int? = null) =
+        fr.f4dvk.rd55sstv.link.Station(src, pos, lat, lon, '/', '>', -1, -1, null, dist, brg, via, "", 0L)
+
+    @org.junit.Test fun cheminComplet() {
+        val a = st("F4XYZ-9 ", 48.0, 2.0, "F1ZRE-3,F5ZAB-2")
+        val all = mapOf("a" to a, "b" to st("F1ZRE-3", 48.2, 2.2), "c" to st("f5zab-2 ", 48.4, 2.4))
+        val p = pathPoints(a, all, 48.5 to 2.5)!!
+        org.junit.Assert.assertEquals(listOf(48.0 to 2.0, 48.2 to 2.2, 48.4 to 2.4, 48.5 to 2.5), p)
+    }
+    @org.junit.Test fun relaisSansPosition() {
+        val a = st("F4XYZ-9", 48.0, 2.0, "F1ZRE-3,F5ZAB-2")
+        val all = mapOf("a" to a, "b" to st("F1ZRE-3", 48.2, 2.2), "c" to st("F5ZAB-2", 0.0, 0.0, pos = false))
+        org.junit.Assert.assertNull(pathPoints(a, all, 48.5 to 2.5))
+    }
+    @org.junit.Test fun receptionParDistanceEtCap() {
+        // station à 111,2 km plein nord du poste : le poste est 1 degré au sud
+        val a = st("F4XYZ-9", 49.0, 2.0, "", dist = 111_195, brg = 0)
+        val p = pathPoints(a, mapOf("a" to a), null)!!
+        org.junit.Assert.assertEquals(2, p.size)
+        org.junit.Assert.assertEquals(48.0, p[1].first, 0.01)
+        org.junit.Assert.assertEquals(2.0, p[1].second, 0.01)
+        org.junit.Assert.assertNull(pathPoints(st("X", 49.0, 2.0), mapOf(), null))
+    }
+}

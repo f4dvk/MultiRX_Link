@@ -53,9 +53,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val Panel = Color(0xFF14233A)
-private val Blue = Color(0xFF2F7BFF)
-private val Dim = Color(0xFF7F8FA6)
+private val Panel get() = Pal.card
+private val Blue get() = Pal.prim
+private val Dim get() = Pal.dim
 
 /*
  * Vrais symboles APRS (jeu "aprs-symbols" de Heikki Hannikainen OH7LZB, celui
@@ -284,6 +284,39 @@ private fun meBitmap(px: Int): Bitmap = meDot?.takeIf { it.width == px } ?: Bitm
  * leur carré locator. Un appui sur un marqueur ouvre sa fiche (chemin, trame)
  * avec l'envoi d'un message vers cet indicatif.
  */
+/**
+ * Les points du chemin d'une station : elle, chaque relais nommé qui l'a
+ * répétée (dans l'ordre), puis le lieu de réception. Null quand le chemin
+ * n'est pas entièrement connu : la station ou un relais sans position, ou le
+ * lieu de réception inconnu. Ce lieu est celui du poste, que donnent la
+ * distance et le cap qu'il a mesurés, ou à défaut la position du téléphone ([me]).
+ */
+internal fun pathPoints(s: Station, all: Map<String, Station>, me: Pair<Double, Double>?):
+    List<Pair<Double, Double>>? {
+    if (!s.hasPos) return null
+    val byCall = all.values.filter { it.hasPos }.associateBy { it.src.trim().uppercase() }
+    val out = ArrayList<Pair<Double, Double>>()
+    out += s.lat to s.lon
+    for (d in s.via.split(',').map { it.trim().trimEnd('*').uppercase() }.filter { it.isNotEmpty() }) {
+        val g = byCall[d] ?: return null
+        out += g.lat to g.lon
+    }
+    val dist = s.distM; val brg = s.brg
+    val rx = if (dist != null && brg != null) {
+        // du poste vers la station : cap brg, distance dist -> on revient en arrière
+        val r = 6371000.0
+        val la1 = Math.toRadians(s.lat); val lo1 = Math.toRadians(s.lon)
+        val back = Math.toRadians((brg + 180.0) % 360.0)
+        val dr = dist / r
+        val la2 = Math.asin(Math.sin(la1) * Math.cos(dr) + Math.cos(la1) * Math.sin(dr) * Math.cos(back))
+        val lo2 = lo1 + Math.atan2(Math.sin(back) * Math.sin(dr) * Math.cos(la1),
+                                   Math.cos(dr) - Math.sin(la1) * Math.sin(la2))
+        Math.toDegrees(la2) to Math.toDegrees(lo2)
+    } else me ?: return null
+    out += rx
+    return out
+}
+
 @Composable
 fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
     val ui by model.messages.state.collectAsStateWithLifecycle()
@@ -356,6 +389,20 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
                     m.title = call
                     m.setOnMarkerClickListener { _, _ -> selected = call; selectedFt8 = null; selectedRelais = null; true }
                     map.overlays.add(m)
+                }
+                // le chemin de la station choisie : un trait de la station à
+                // chaque relais qui l'a répétée, puis jusqu'à la réception --
+                // seulement quand tout le chemin est placé sur la carte
+                selected?.let { ui.stations[it] }?.let { s ->
+                    pathPoints(s, ui.stations, fix?.let { it.lat to it.lon })?.let { pts ->
+                        val line = org.osmdroid.views.overlay.Polyline(map)
+                        line.setPoints(pts.map { (la, lo) -> GeoPoint(la, lo) })
+                        line.outlinePaint.color = 0xFFFF8200.toInt()
+                        line.outlinePaint.strokeWidth = 3.5f * map.resources.displayMetrics.density
+                        line.outlinePaint.strokeCap = Paint.Cap.ROUND
+                        line.setOnClickListener { _, _, _ -> false }
+                        map.overlays.add(0, line)
+                    }
                 }
                 // notre position (celle du téléphone, si sa lecture est en marche)
                 fix?.let { p ->
@@ -432,7 +479,7 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
                 proposed.isEmpty() && fix == null -> "◆ Relais proposés : ouvrez le volet Relais"
                 else -> "◆ Relais proposés ${relais.size}"
             },
-            color = when (relaisMode) { 0 -> Dim; 1 -> Color(0xFF5BD68A); else -> Color(0xFF4FC3F7) },
+            color = when (relaisMode) { 0 -> Dim; 1 -> Pal.ok; else -> Pal.acc },
             fontSize = 13.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.TopStart).padding(10.dp)
                 .clip(RoundedCornerShape(8.dp)).background(Panel)
@@ -442,7 +489,7 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
         val startPos = rememberPositionStarter(model)
         val posOn by model.posRead.collectAsStateWithLifecycle()
         Text(if (fix != null) "◎ Moi" else if (posOn) "◎ position…" else "◎ Ma position",
-            color = if (fix != null) Color(0xFF6EA8FF) else Dim, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+            color = if (fix != null) Pal.acc else Dim, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 52.dp)
                 .clip(RoundedCornerShape(8.dp)).background(Panel)
                 .clickable {
@@ -457,14 +504,14 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
                 "Aucune station pour l'instant : les trames à position entendues " +
                     "par le poste arrivent ici quand la liaison est établie, et les " +
                     "locators FT8 de son écran HF.",
-                color = Color.White, fontSize = 13.sp,
+                color = Pal.txt, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(start = 16.dp, end = 16.dp, top = 98.dp)
                     .clip(RoundedCornerShape(8.dp)).background(Panel).padding(10.dp))
 
         // les stations FT8 se montrent ou se cachent
         if (ui.spots.isNotEmpty())
             Text(if (showFt8) "◆ FT8 ${ui.spots.size}" else "◇ FT8 masqué",
-                color = if (showFt8) Color(0xFFFFB340) else Dim, fontSize = 13.sp,
+                color = if (showFt8) Pal.warn else Dim, fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
                     .clip(RoundedCornerShape(8.dp)).background(Panel)
@@ -483,14 +530,14 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp)
                     .clip(RoundedCornerShape(10.dp)).background(Panel)
                     .clickable { selectedRelais = null }.padding(12.dp)) {
-                Text(r.call + (c?.let { "   canal ${it.pos + 1} du poste" } ?: ""), color = Color.White,
+                Text(r.call + (c?.let { "   canal ${it.pos + 1} du poste" } ?: ""), color = Pal.txt,
                     fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 val rx = c?.rxHz ?: r.rxHz; val tx = c?.txHz ?: r.txHz
                 val tone = c?.let { ch -> ch.txTone.takeIf { it >= 0 }?.let {
                         fr.f4dvk.rd55sstv.link.MemChannel.CTCSS[it] } ?: 0 } ?: r.toneDHz
                 Text("%.4f MHz  %+.1f  %s".format(java.util.Locale.US, rx / 1e6, (tx - rx) / 1e6, r.mode) +
                     (if (tone > 0) "  CTCSS %.1f".format(java.util.Locale.US, tone / 10.0) else ""),
-                    color = Color(0xFF4FC3F7), fontSize = 14.sp)
+                    color = Pal.acc, fontSize = 14.sp)
                 Text(fr.f4dvk.rd55sstv.relais.Relais.locator(r.lat, r.lon) + "  " + r.city +
                     (fix?.let { p ->
                         val (km, az) = fr.f4dvk.rd55sstv.relais.Relais.distance(p.lat, p.lon, r.lat, r.lon)
@@ -501,7 +548,7 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
                         val (km, az) = fr.f4dvk.rd55sstv.relais.Relais.distance(p.lat, p.lon, r.lat, r.lon)
                         "À %.1f km de vous, azimut %d°".format(km, az)
                     } ?: "Distance : activez « Ma position ».",
-                    color = if (fix != null) Color(0xFFFFB340) else Dim, fontSize = 15.sp,
+                    color = if (fix != null) Pal.warn else Dim, fontSize = 15.sp,
                     fontWeight = FontWeight.Bold)
             }
         }
@@ -524,7 +571,7 @@ private fun Ft8Fiche(f: Ft8Spot, modifier: Modifier = Modifier, onClose: () -> U
         val fmt = SimpleDateFormat("HH:mm:ss", Locale.FRANCE)
         Text("FT8 · %d dB · %d Hz · %s · %d message(s)".format(f.snr, f.hz, fmt.format(Date(f.at)), f.count),
             color = Color(ft8Color(f.snr)), fontSize = 13.sp)
-        Text(f.text, color = Color.White, fontSize = 14.sp,
+        Text(f.text, color = Pal.txt, fontSize = 14.sp,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
         Text("Placée au centre du carré ${f.grid} (1° de latitude sur 2° de longitude).",
             color = Dim, fontSize = 12.sp)
@@ -560,21 +607,21 @@ fun StationFiche(s: Station, modifier: Modifier = Modifier,
                 "entendue, sans position   %s · %d trame(s)".format(fmt.format(Date(s.at)), s.frames),
             color = Dim, fontSize = 12.sp)
         Text(if (s.via.isBlank()) "reçue en direct" else "via ${s.via}",
-            color = Color(0xFFFFCD5A), fontSize = 13.sp)
+            color = Pal.warn, fontSize = 13.sp)
         if (s.distM != null && s.brg != null)
             Text("à %.1f km du poste, cap %03d°".format(s.distM / 1000.0, s.brg),
-                color = Color(0xFF55E08A), fontSize = 13.sp)
+                color = Pal.ok, fontSize = 13.sp)
         if (s.course >= 0 || s.alt != null)
             Text(listOfNotNull(
                 if (s.course >= 0) "route %03d° à %d km/h".format(s.course, s.speed) else null,
                 s.alt?.let { "alt $it m" }).joinToString("  ·  "),
-                color = Color(0xFFFFB000), fontSize = 13.sp)
+                color = Pal.warn, fontSize = 13.sp)
         if (s.text.isNotBlank())
             Text((if (s.isWeather()) "météo : " else "") + s.text,
-                color = if (s.isWeather()) Color(0xFF00D2FF) else Color.White, fontSize = 14.sp)
+                color = if (s.isWeather()) Pal.acc else Pal.txt, fontSize = 14.sp)
         if (s.telemetry.isNotBlank())
             Text("télémétrie : " + s.telemetry,
-                color = Color(0xFFB388FF), fontSize = 13.sp)
+                color = Pal.mag, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) {
                 Text("Fermer")
@@ -606,7 +653,7 @@ fun StationsScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
             Text(
                 "Aucune station pour l'instant : les trames à position entendues " +
                     "par le poste arrivent ici quand la liaison est établie.",
-                color = Color.White, fontSize = 13.sp,
+                color = Pal.txt, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(16.dp)
                     .clip(RoundedCornerShape(8.dp)).background(Panel).padding(10.dp))
         else
@@ -634,7 +681,7 @@ fun TrafficScreen(model: MainViewModel) {
     Box(Modifier.fillMaxSize()) {
         if (ui.traffic.isEmpty())
             Text("Rien entendu pour l'instant : le trafic APRS reçu par le poste s'affiche ici.",
-                color = Color.White, fontSize = 13.sp,
+                color = Pal.txt, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(16.dp)
                     .clip(RoundedCornerShape(8.dp)).background(Panel).padding(10.dp))
         else
@@ -644,9 +691,9 @@ fun TrafficScreen(model: MainViewModel) {
                     val rest = if (line.length > 8) line.substring(8) else ""
                     val isMsg = rest.contains(">")
                     val styled = buildAnnotatedString {
-                        withStyle(SpanStyle(color = Color(0xFFFFB000))) { append(time) }  // heure en ambre
+                        withStyle(SpanStyle(color = Pal.warn)) { append(time) }  // heure en ambre
                         withStyle(SpanStyle(
-                            color = if (isMsg) Color(0xFF2F7BFF) else Color(0xFFCCD3DD))
+                            color = if (isMsg) Pal.prim else Pal.sub)
                         ) { append(rest) }
                     }
                     Text(styled,
@@ -668,7 +715,7 @@ fun LogScreen(model: MainViewModel) {
     Box(Modifier.fillMaxSize()) {
         if (ui.log.isEmpty())
             Text("Journal vide : connecte le poste pour voir le trafic.",
-                color = Color.White, fontSize = 13.sp,
+                color = Pal.txt, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(16.dp)
                     .clip(RoundedCornerShape(8.dp)).background(Panel).padding(10.dp))
         else
@@ -676,11 +723,11 @@ fun LogScreen(model: MainViewModel) {
                 items(ui.log) { line ->
                     Text(line,
                         color = when {
-                            line.contains("coupée") || line.contains("refus") -> Color(0xFFE57373)
-                            line.contains("→ ACK") -> Color(0xFF7F8FA6)
-                            line.contains("STATION") -> Color(0xFF55E08A)
-                            line.contains("MSG") -> Color(0xFF2F7BFF)
-                            else -> Color(0xFFCCD3DD)
+                            line.contains("coupée") || line.contains("refus") -> Pal.bad
+                            line.contains("→ ACK") -> Pal.dim
+                            line.contains("STATION") -> Pal.ok
+                            line.contains("MSG") -> Pal.prim
+                            else -> Pal.sub
                         },
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                         fontSize = 11.sp, maxLines = 1,
@@ -713,7 +760,7 @@ private fun StationRow(ctx: Context, s: Station, onClick: () -> Unit) {
                 if (s.text.isNotBlank()) add(s.text)
             }.joinToString("  ·  ")
             if (sub.isNotBlank())
-                Text(sub, color = if (s.isWeather()) Color(0xFF00D2FF) else Dim,
+                Text(sub, color = if (s.isWeather()) Pal.acc else Dim,
                     fontSize = 12.sp, maxLines = 1)
         }
         val fmt = SimpleDateFormat("HH:mm", Locale.FRANCE)

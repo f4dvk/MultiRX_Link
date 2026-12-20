@@ -54,6 +54,9 @@ object Proto {
                                // (0x27 = PTT du RM-08)
     const val PTT = 0x27       // alternat de l'appli (1 = émission, répété ; 0 = relâché)
     const val AUDIO = 0x29     // poste -> appli : son reçu (prédicteur 2, index 1, 160 octets ADPCM IMA 8 kHz)
+    const val SATSCR = 0x2A    // l'écran satellites du poste, par pages (page)
+    const val CHSEL = 0x2C     // VFO en service : canal mémoire (position), FFFF = VFO, FFFE = dernière mémoire
+    const val VFODEC = 0x2B    // décodeur gardé sur un VFO (0 aucun, 1..6/13 sur A, 7..12/14 sur B)
     const val POSSET = 0x26    // la position du téléphone, pour les postes sans GPS (16 octets)
 
     /**
@@ -198,7 +201,7 @@ class ReplyParser {
             // un octet de type hors protocole = pas un début de trame : on se
             // resynchronise tout de suite au lieu d'attendre une longueur fantôme
             val t = buf[i + 1].toInt() and 0x7F
-            if (t !in Proto.HELLO..Proto.ABORT && t !in Proto.MSGSTATE..Proto.AUDIO) { i++; continue }
+            if (t !in Proto.HELLO..Proto.ABORT && t !in Proto.MSGSTATE..Proto.CHSEL) { i++; continue }
             val n = buf[i + 3].toInt() and 0xFF
             if (n > 168) { i++; continue }              // IMGREAD 161, DECRX ≤ 160
             if (buf.size - i < n + 6) break

@@ -53,11 +53,11 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToLong
 
-private val SatPanel = Color(0xFF14233A)
-private val SatGreen = Color(0xFF55E08A)
-private val SatAmber = Color(0xFFFFB340)
-private val SatRed = Color(0xFFFF6B5E)
-private val SatLabel = Color(0xFF8FA0B8)
+private val SatPanel get() = Pal.card
+private val SatGreen get() = Pal.ok
+private val SatAmber get() = Pal.warn
+private val SatRed get() = Pal.bad
+private val SatLabel get() = Pal.dim
 
 private fun age(ms: Long): String {
     if (ms <= 0L) return "jamais"
@@ -134,7 +134,7 @@ fun SatellitesScreen(model: MainViewModel) {
                 if (addMsg.isNotEmpty()) Text(addMsg, color = SatRed, fontSize = 13.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("Toute la base SatNOGS", color = Color.White, fontSize = 14.sp)
+                        Text("Toute la base SatNOGS", color = Pal.txt, fontSize = 14.sp)
                         Text(if (s.all) "météo, observation et étages de lanceur compris"
                              else "ses satellites amateurs seulement", color = SatLabel, fontSize = 12.sp)
                     }
@@ -163,11 +163,11 @@ private fun Header(model: MainViewModel, s: fr.f4dvk.rd55sstv.sat.SatUi,
     val fmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale.FRANCE) }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(SatPanel).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Satellites", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text("Satellites", color = Pal.txt, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Text("Éléments ${age(s.tleAt)} · fréquences ${age(s.txAt)}", color = SatLabel, fontSize = 13.sp)
         if (s.downloading) {
             LinearProgressIndicator(Modifier.fillMaxWidth().height(4.dp))
-            Text("Téléchargement de CelesTrak, de l'AMSAT et de SatNOGS…", color = Color.White, fontSize = 13.sp)
+            Text("Téléchargement de CelesTrak, de l'AMSAT et de SatNOGS…", color = Pal.txt, fontSize = 13.sp)
         }
         if (s.error.isNotEmpty()) Text(s.error, color = SatRed, fontSize = 13.sp)
         if (s.warn.isNotEmpty()) Text(s.warn + " : les autres sources ou les données d'avant servent.",
@@ -187,7 +187,7 @@ private fun Header(model: MainViewModel, s: fr.f4dvk.rd55sstv.sat.SatUi,
         }
         Text(txt, color = col, fontSize = 13.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Mettre le poste à jour tout seul", color = Color.White, fontSize = 14.sp,
+            Text("Mettre le poste à jour tout seul", color = Pal.txt, fontSize = 14.sp,
                 modifier = Modifier.weight(1f))
             Switch(checked = s.auto, onCheckedChange = { model.sats.setAuto(it) })
         }
@@ -196,7 +196,7 @@ private fun Header(model: MainViewModel, s: fr.f4dvk.rd55sstv.sat.SatUi,
                 LinearProgressIndicator(progress = { step.done.toFloat() / step.total.coerceAtLeast(1) },
                     modifier = Modifier.fillMaxWidth().height(6.dp))
                 Text("Envoi : %d %%".format(step.done * 100L / step.total.coerceAtLeast(1)),
-                    color = Color.White, fontSize = 13.sp)
+                    color = Pal.txt, fontSize = 13.sp)
             }
             Step.Searching, Step.Connecting -> LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp))
             is Step.Done -> Text(step.message, color = SatGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -226,14 +226,14 @@ private fun SatRow(model: MainViewModel, e: SatEntry, expanded: Boolean, toggle:
                 onCheckedChange = { model.sats.setSelected(e.norad, it) })
             Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(e.short, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(e.short, color = Pal.txt, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(8.dp))
                     Text("${e.norad}" + (if (e.manual) "  · ajouté" else "") +
                         (if (e.edited) "  · modifié" else ""), color = SatLabel, fontSize = 12.sp)
                 }
                 Text(if (e.txs.isEmpty()) "aucune fréquence reçue par le poste"
                      else txSummary(e.txs[0]) + if (e.txs.size > 1) "  · +${e.txs.size - 1}" else "",
-                    color = if (e.txs.isEmpty()) SatLabel else Color(0xFFC8D4E6), fontSize = 12.sp, maxLines = 1)
+                    color = if (e.txs.isEmpty()) SatLabel else Pal.sub, fontSize = 12.sp, maxLines = 1)
             }
             Text(if (expanded) "▾" else "▸", color = SatLabel, fontSize = 18.sp)
         }
@@ -278,7 +278,7 @@ private fun Editor(model: MainViewModel, e: SatEntry) {
         verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(e.tle.name, color = SatLabel, fontSize = 12.sp)
         rows.forEachIndexed { i, r ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Color(0xFF0E1A2C)).padding(8.dp),
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(Pal.card2).padding(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(value = r.label, onValueChange = { r.label = it.take(12) }, singleLine = true,
@@ -303,7 +303,7 @@ private fun Editor(model: MainViewModel, e: SatEntry) {
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Checkbox(checked = r.narrow, onCheckedChange = { r.narrow = it })
-                    Text("12,5 kHz", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text("12,5 kHz", color = Pal.txt, fontSize = 13.sp, modifier = Modifier.weight(1f))
                     var dmenu by remember { mutableStateOf(false) }
                     TextButton(onClick = { dmenu = true }) {
                         Text("Déc. " + SatData.DEC_NAMES.getOrElse(r.dec) { "?" })
@@ -325,7 +325,7 @@ private fun Editor(model: MainViewModel, e: SatEntry) {
                 Row(Modifier.fillMaxWidth().clickable { if (rows.size < SatData.MAX_TX) rows.add(TxEdit(t)) },
                     verticalAlignment = Alignment.CenterVertically) {
                     Text("+", color = SatGreen, fontSize = 16.sp, modifier = Modifier.padding(horizontal = 6.dp))
-                    Text(txSummary(t), color = Color(0xFFC8D4E6), fontSize = 12.sp, maxLines = 1)
+                    Text(txSummary(t), color = Pal.sub, fontSize = 12.sp, maxLines = 1)
                 }
             }
         }

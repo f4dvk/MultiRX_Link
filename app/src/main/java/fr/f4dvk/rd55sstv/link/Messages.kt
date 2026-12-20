@@ -77,8 +77,19 @@ data class RadioStatus(
     val sats: Int = -1,           // satellites dans le poste ; -1 firmware sans satellites
     val satMade: Long = 0,        // date de cette table (s UTC), celle que l'appli lui a donnée
     val hf: Int = -1,             // b7 écran HF ouvert, b0-2 son décodeur (1 FT8, 2 SSTV, 3 CW, 4 RTTY) ; -1 firmware sans HFREAD
+    val vfoDec: Int = -1,         // décodeur sur VFO : b0-3 réglage, b6 en marche, b7 deux VFO ; -1 firmware sans
     val at: Long = 0,             // dernière mise à jour (périmé si vieux)
 ) {
+    /** Le décodeur tourne sur le VFO en service : le poste reste sur ses VFO. */
+    val vfoDecOn: Boolean get() = vfoDec >= 0 && (vfoDec and 0x40) != 0
+    /** Le mode à joindre à une fréquence (MODESET) : celui en cours, mais FM quand le
+     *  décodeur est gardé sur un VFO — son nom ferait ouvrir l'écran du décodeur. */
+    val tuneKind: Int get() = if (vfoDecOn) 0xFF else kind
+    val twoVfo: Boolean get() = vfoDec >= 0 && (vfoDec and 0x80) != 0
+    /** Le VFO (0 = A, 1 = B) qui garde un décodeur, -1 aucun. */
+    val vfoDecVfo: Int get() = (vfoDec and 0x0F).let { if (vfoDec < 0 || it !in 1..14) -1 else if (it <= 12) (it - 1) / 6 else it - 13 }
+    /** Son décodeur, rang dans VFO_DECODERS, -1 aucun. */
+    val vfoDecIdx: Int get() = (vfoDec and 0x0F).let { if (vfoDec < 0 || it !in 1..14) -1 else if (it <= 12) (it - 1) % 6 else 6 }
     val hfOpen: Boolean get() = hf >= 0 && (hf and 0x80) != 0
 
     /** Nom du poste connecté, pour le titre de l'appli. */
@@ -104,6 +115,13 @@ data class RadioStatus(
         /** Les modes que la télécommande sait choisir (MODESET) : FT8, CW, RTTY,
          *  FT4 et APRS HF sont ceux de l'écran HF du poste, choisis sur le poste. */
         val SWITCHABLE: List<String> = KINDS.take(8)
+        const val TO_VFO = 0xFFFF
+        const val TO_MEM = 0xFFFE
+        /** Les décodeurs qu'un VFO peut garder (Display → VfoDec), dans l'ordre du poste. */
+        val VFO_DECODERS = listOf("APRS", "POCSAG", "SONDE", "ISM", "MARINE", "ACARS", "SARSAT")
+        /** La valeur du réglage du poste : VFO 0/1, rang du décodeur (-1 = aucun). */
+        fun vfoDecValue(vfo: Int, idx: Int): Int =
+            if (idx < 0) 0 else if (idx < 6) vfo * 6 + idx + 1 else 13 + vfo
         fun kindName(k: Int): String = KINDS.getOrNull(k) ?: if (k == 0xFF) "FM" else "?"
     }
 }
@@ -116,9 +134,28 @@ data class PanelVfo(
     val memory: Boolean = false,
     val wide: Boolean = false,
     val aprs: Boolean = false,    // VFO tenu sur l'APRS par le second récepteur
+    /** Pas sur l'écran du poste (deux VFO affichés) : il ne sert plus qu'à l'APRS. */
+    val hidden: Boolean = false,
     val chan: Int = 0,
     val power: Char = 'L',
     val name: String = "",
+)
+
+/** L'écran satellites du poste (trame SATSCR, par pages). */
+data class SatRow(val name: String, val whenTxt: String, val info: String, val color: Int)
+data class SatHeard(val az: Int, val el: Int, val lv: Int)
+data class SatScr(
+    val view: Int = 0,                 // 0 la liste des passages, 1 un satellite suivi
+    val title: String = "", val clock: String = "", val status: String = "", val statusColor: Int = 0xFFFF,
+    val nrows: Int = 0, val sel: Int = 0xFF, val npts: Int = 0,
+    val up: Boolean = false, val az: Int = 0, val el: Int = 0,
+    val rx: Int = 0, val lit: Int = 0, val peak: Int = 0, val sRead: String = "", val dbm: String = "",
+    val lineBig: Int = 0, val nheard: Int = 0,
+    val lines: List<String> = emptyList(), val lineColors: List<Int> = emptyList(),
+    val pts: List<Pair<Int, Int>> = emptyList(),          // azimut, élévation
+    val heard: List<SatHeard> = emptyList(),
+    val rows: List<SatRow> = emptyList(),
+    val at: Long = 0,                  // dernière page 0 reçue, écran ouvert
 )
 
 /** L'écran principal du RM-08 : ses VFO et son état (trame PANEL, trois emplacements). */
@@ -281,8 +318,10 @@ data class MsgUi(
     val address: String = "",                  // l'adresse de son module (les noms sont tous pareils)
     val seenRadios: List<Pair<String, String>> = emptyList(), // postes vus à la dernière recherche : adresse, nom
     val decoded: List<DecEntry> = emptyList(), // miroir du journal des décodeurs, récent en tête
+    val decPopup: DecEntry? = null,            // trame reçue par le décodeur d'un VFO, à annoncer
     val sstv: SstvRx = SstvRx(),               // l'image SSTV reçue par le poste
     val panel: RadioPanel = RadioPanel(),      // l'écran du RM-08 (onglet Écran)
+    val sat: SatScr = SatScr(),                // son écran satellites, quand il y est (at != 0)
     val channels: ChannelList = ChannelList(), // canaux mémoire (onglet Canaux)
     val hf: HfUi = HfUi(),                     // récepteur HF du RM-08 (onglet HF)
     val spots: Map<String, Ft8Spot> = emptyMap(), // stations FT8 à locator (carte)
@@ -297,6 +336,50 @@ data class MsgUi(
  */
 class MessagesSession(private val context: Context, private val scope: CoroutineScope) {
     private val _state = MutableStateFlow(MsgUi())
+
+    /** Un poste factice (captures d'écran, essais sans radio) : état, VFO, stations. */
+    fun demo(sat: Boolean = false, popup: Boolean = false) {
+        fun st(src: String, lat: Double, lon: Double, via: String, sym: Char = '>') =
+            Station(src, true, lat, lon, '/', sym, 120, 67, 180, 42_000, 318, via, "essai", System.currentTimeMillis(), 3)
+        Thread {
+            while (true) {
+                val t = System.currentTimeMillis()
+                _state.update { it.copy(link = LinkState.Connected,
+                    status = RadioStatus(freqHz = 145_650_000, rssi = -87, rxMode = 0x10, model = 2,
+                        ssb = 1, sats = 12, hf = 0, vfoDec = 0x80 or 0x40 or 2, at = t),
+                    panel = RadioPanel(active = 0, status = 1, dual = true, sql = 3, vbat = 7900, charge = 82,
+                        rssi = -87, stepHz = 12_500, at = t, vfo = listOf(
+                            PanelVfo(145_650_000, -600_000, 0, true, false, false, false, 12, 'H', "F1ZRE"),
+                            PanelVfo(430_250_000, 0, 0, false, true, false, false, 0, 'L', ""),
+                            PanelVfo(144_800_000, 0, 0, false, false, true, true, 0, 'L', ""))),
+                    channels = ChannelList(count = 4, items = listOf(
+                        MemChannel(pos = 0, rxHz = 145_500_000, name = "SIMPLEX"),
+                        MemChannel(pos = 11, rxHz = 145_650_000, name = "F1ZRE"),
+                        MemChannel(pos = 12, rxHz = 430_250_000, name = "F1ZPL"),
+                        MemChannel(pos = 13, rxHz = 439_800_000, name = "F5ZKD")).associateBy { c -> c.pos }),
+                    stations = mapOf(
+                        "F4XYZ-9" to st("F4XYZ-9", 48.95, 2.05, "F1ZRE-3,F5ZAB-2"),
+                        "F1ZRE-3" to st("F1ZRE-3", 48.86, 2.25, "", '#'),
+                        "F5ZAB-2" to st("F5ZAB-2", 48.70, 2.38, "", '#'),
+                        "F6ABC" to st("F6ABC", 48.62, 2.02, "", '-'))) }
+                if (popup && _state.value.decoded.isEmpty()) {
+                    val e = DecEntry(2, 0, -92, 1, 1234567, false, 0, 0, ' ', ' ', listOf(
+                        DecLine(1, "1234567  1200 Bd  F3"), DecLine(0, "INTERVENTION SECTEUR 4"),
+                        DecLine(0, "RDV CASERNE 14H30")), t)
+                    _state.update { it.copy(decoded = listOf(e), decPopup = e) }
+                }
+                if (sat) _state.update { it.copy(sat = SatScr(view = 1, title = "ISS", clock = "10:32:05",
+                    status = "en vue  12 min", statusColor = 0x2FE6, npts = 9, up = true, az = 205, el = 38,
+                    rx = 2, lit = 14, peak = 17, sRead = "S9+10", dbm = "-83 dBm", lineBig = 6, nheard = 5,
+                    lines = listOf("Az 205  El 38  1240 km", "RX 437.8050  -6.2k", "TX 145.9900  +2.1k", "FM relais  CTCSS 67.0"),
+                    lineColors = listOf(0xFFFF, 0xFDA0, 0x07FF, 0x94B2),
+                    pts = listOf(310 to 0, 300 to 8, 285 to 18, 262 to 30, 232 to 39, 205 to 38, 180 to 30, 160 to 15, 150 to 0),
+                    heard = listOf(SatHeard(285, 18, 6), SatHeard(262, 30, 11), SatHeard(240, 37, 15),
+                        SatHeard(225, 39, 19), SatHeard(205, 38, 14)), at = t)) }
+                Thread.sleep(1000)
+            }
+        }.apply { isDaemon = true }.start()
+    }
     val state: StateFlow<MsgUi> = _state
 
     /** Appelé à chaque message reçu (pour la notification Android). */
@@ -452,6 +535,7 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                 // chunk 202 = MTU négocié à 247 ; chunk 20 = repli MTU 23,
                 // l'envoi d'image est alors ~10x plus lent (diagnostic)
                 log("connecté au poste (MTU ${t.mtu}, écritures de ${t.chunk} o)")
+                decLive = false
                 _state.update { it.copy(link = LinkState.Connected, note = "", radio = t.kind,
                                         address = t.foundAddress) }
                 onRadioSeen?.invoke(t.foundAddress, t.foundName, 0)   // vu, modèle encore inconnu
@@ -567,6 +651,18 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
             if (pos != null)
                 return Proto.frame(Proto.CHREAD, nextSeq(),
                     byteArrayOf(pos.toByte(), (pos shr 8).toByte()))
+        }
+        // l'écran satellites : ses pages à tour de rôle quand il est ouvert,
+        // une question toutes les deux secondes sinon
+        if (panelWatch && _state.value.status.sats >= 0) {
+            val now = System.currentTimeMillis()
+            val open = _state.value.sat.at != 0L && now - _state.value.sat.at < 5_000
+            if (now - satAsked > (if (open) 450 else 2_000)) {
+                satAsked = now
+                val cyc = if (!open) SAT_CLOSED else if (_state.value.sat.view == 1) SAT_TRACK else SAT_LIST
+                val page = cyc[satTick++ % cyc.size]
+                return Proto.frame(Proto.SATSCR, nextSeq(), byteArrayOf(page.toByte()))
+            }
         }
         if (panelWatch) {
             val now = System.currentTimeMillis()
@@ -684,6 +780,11 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
     @Volatile private var panelWatch = false
     @Volatile private var panelAsked = 0L
     fun watchPanel(on: Boolean) { panelWatch = on; panelAsked = 0 }
+    @Volatile private var satAsked = 0L
+    private var satTick = 0
+    private val SAT_CLOSED = intArrayOf(0)
+    private val SAT_TRACK = intArrayOf(0, 1, 0, 1, 2, 0, 1, 3, 0, 1, 4)
+    private val SAT_LIST = intArrayOf(0, 1, 2, 3)
 
     /* Récepteur HF : où en est l'appli dans les messages FT8 et le texte du poste */
     @Volatile private var hfWatch = false
@@ -750,6 +851,20 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
     /** VFO en service du RM-08 (0 = A, 1 = B ; 2 réservé), comme sa touche A/B. */
     suspend fun vfoSel(vfo: Int): Boolean = send(Proto.VFOSEL, byteArrayOf(vfo.toByte()))
 
+    /** Décodeur gardé sur un VFO (réglage du poste, RadioStatus.vfoDecValue) : le poste reste sur ses VFO. */
+    suspend fun vfoDec(value: Int): Boolean = send(Proto.VFODEC, byteArrayOf(value.toByte()))
+
+    /** Le VFO en service sur un canal mémoire (sa position), TO_VFO ou TO_MEM. */
+    suspend fun chSel(pos: Int): Boolean =
+        send(Proto.CHSEL, byteArrayOf(pos.toByte(), (pos shr 8).toByte()))
+
+    /** L'annonce d'une trame décodée a été vue. */
+    fun dismissPopup() = _state.update { it.copy(decPopup = null) }
+
+    /* Le poste rejoue son historique à la connexion : on n'annonce une trame
+     * qu'une fois ce rattrapage fini (premier état reçu : plus rien en attente). */
+    @Volatile private var decLive = false
+
     /** L'écran RX SSTV est visible : tirer l'image du poste. */
     fun watchImage(on: Boolean) {
         imgWatch = on
@@ -814,6 +929,7 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
         // RSSI, mode, émission SSTV. On ralentit, pas de log (trop de bruit).
         if (type == Proto.POLL) {
             if (r.payload.size >= 10) {
+                decLive = true
                 val p = r.payload
                 val f = (p[0].toLong() and 0xFF) or ((p[1].toLong() and 0xFF) shl 8) or
                     ((p[2].toLong() and 0xFF) shl 16) or ((p[3].toLong() and 0xFF) shl 24)
@@ -836,6 +952,7 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                     satMade = if (p.size >= 18) ((p[14].toLong() and 0xFF) or ((p[15].toLong() and 0xFF) shl 8) or
                         ((p[16].toLong() and 0xFF) shl 16) or ((p[17].toLong() and 0xFF) shl 24)) else 0,
                     hf = if (p.size >= 19) p[18].toInt() and 0xFF else -1,
+                    vfoDec = if (p.size >= 20) p[19].toInt() and 0xFF else -1,
                     at = System.currentTimeMillis())) }
                 /* le modèle est rangé sous l'adresse du module : la prochaine
                  * recherche saura lequel des « walkie-talkie » est lequel */
@@ -910,6 +1027,48 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
             HfParse.reply(r.payload)?.let { hfReply(it) }
             return
         }
+        // L'écran satellites du poste, une page à la fois
+        if (type == Proto.SATSCR) {
+            val p = r.payload
+            if (p.size < 2) return
+            if (p[0].toInt() == 0) { if (_state.value.sat.at != 0L) _state.update { it.copy(sat = SatScr()) }; return }
+            if (p.size < 3) return
+            fun u8(a: Int) = p[a].toInt() and 0xFF
+            fun u16(a: Int) = u8(a) or (u8(a + 1) shl 8)
+            fun s16(a: Int) = u16(a).toShort().toInt()
+            fun str(a: Int, n: Int) = String(p, a, n, Charsets.ISO_8859_1).substringBefore('\u0000').trimEnd()
+            val page = u8(1); val view = u8(2)
+            val old = _state.value.sat.let { if (it.view == view) it else SatScr(view = view) }
+            val nw = when {
+                page == 0 && p.size >= 3 + 101 -> old.copy(
+                    title = str(5, 18), clock = str(23, 10), status = str(33, 40), statusColor = u16(73),
+                    nrows = u8(75), sel = u8(76), npts = u8(77), up = u8(78) != 0, az = s16(79),
+                    el = p[81].toInt(), rx = u8(82), lit = u8(83), peak = u8(84),
+                    sRead = str(85, 8), dbm = str(93, 10), lineBig = u8(103), nheard = u8(104),
+                    at = System.currentTimeMillis())
+                view == 1 && page == 1 && p.size >= 3 + 128 -> old.copy(
+                    lines = (0 until 4).map { str(3 + it * 30, 30) },
+                    lineColors = (0 until 4).map { u16(123 + it * 2) })
+                view == 1 && page == 2 -> old.copy(
+                    pts = (0 until (p.size - 3) / 3).map { s16(3 + it * 3) to p[5 + it * 3].toInt() })
+                view == 1 && (page == 3 || page == 4) -> {
+                    val got = (0 until (p.size - 3) / 4).map {
+                        SatHeard(s16(3 + it * 4), p[5 + it * 4].toInt(), u8(6 + it * 4)) }
+                    old.copy(heard = if (page == 3) got + old.heard.drop(45) else old.heard.take(45) + got)
+                }
+                view == 0 && page in 1..3 -> {
+                    val got = (0 until (p.size - 3) / 34).map {
+                        val o = 3 + it * 34
+                        SatRow(str(o, 12), str(o + 12, 10), str(o + 22, 10), u16(o + 32)) }
+                    val a0 = (page - 1) * 5
+                    old.copy(rows = old.rows.take(a0) + List((a0 - old.rows.size).coerceAtLeast(0)) {
+                        SatRow("", "", "", 0xFFFF) } + got + old.rows.drop(a0 + 5))
+                }
+                else -> old
+            }
+            _state.update { it.copy(sat = nw) }
+            return
+        }
         // L'écran du RM-08 : état commun (13 octets) puis trois emplacements de VFO de 25 octets
         if (type == Proto.PANEL) {
             val p = r.payload
@@ -922,6 +1081,7 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                 val fl = u8(o + 9)
                 PanelVfo(rxHz = u32(o), txOffHz = u32(o + 4).toInt(), mode = u8(o + 8),
                     memory = fl and 1 != 0, wide = fl and 2 != 0, aprs = fl and 4 != 0,
+                    hidden = fl and 8 != 0,
                     chan = u16(o + 10), power = u8(o + 12).toChar(),
                     name = String(p, o + 13, 12, Charsets.ISO_8859_1).substringBefore('\u0000').trim())
             }
@@ -971,7 +1131,11 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                     val rest = if (e.key != 0L)
                         st.decoded.filterNot { d -> d.kind == e.kind && d.key == e.key }
                     else st.decoded
-                    st.copy(decoded = (listOf(e) + rest).take(400))
+                    // décodeur d'un VFO (le poste n'est pas sur un écran de décodeur) :
+                    // la trame est annoncée, l'APRS excepté (il a sa carte et ses stations)
+                    val tell = decLive && st.status.vfoDecOn && e.kind != 1 && e.kind != 12
+                    st.copy(decoded = (listOf(e) + rest).take(400),
+                            decPopup = if (tell) e else st.decPopup)
                 }
             }
             log("← DECODE ${RadioStatus.kindName(e.kind)} ${e.lines.firstOrNull()?.text ?: ""}")

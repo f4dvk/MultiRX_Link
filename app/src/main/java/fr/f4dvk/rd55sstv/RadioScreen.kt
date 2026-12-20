@@ -35,8 +35,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,17 +59,17 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import fr.f4dvk.rd55sstv.link.AudioBridge
 
 // les couleurs de l'écran du poste
-private val ScrBg = Color(0xFF000000)
-private val ScrRow = Color(0xFF081428)
-private val ScrCyan = Color(0xFF00E5FF)
-private val ScrAmber = Color(0xFFFFB400)
-private val ScrGreen = Color(0xFF2EFF32)
-private val ScrMagenta = Color(0xFFFF2BD6)
-private val ScrViolet = Color(0xFFC08CFF)
-private val ScrLabel = Color(0xFF94969C)
-private val ScrDim = Color(0xFF5A6068)
-private val ScrLine = Color(0xFF283040)
-private val ScrRed = Color(0xFFFF3020)
+private val ScrBg get() = Pal.card2
+private val ScrRow get() = Pal.card
+private val ScrCyan get() = Pal.acc
+private val ScrAmber get() = Pal.warn
+private val ScrGreen get() = Pal.ok
+private val ScrMagenta get() = Pal.mag
+private val ScrViolet get() = Pal.mag
+private val ScrLabel get() = Pal.dim
+private val ScrDim get() = Pal.faint
+private val ScrLine get() = Pal.line
+private val ScrRed get() = Pal.bad
 
 /**
  * Le patch SSB du SI4732 (USB / LSB du récepteur HF). Il appartient
@@ -79,9 +83,9 @@ private fun SsbCard(model: MainViewModel, connected: Boolean, ssb: Int) {
         if (uri != null) model.installSsb(uri)
     }
     Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
-        .background(Color(0xFF14233A)).padding(12.dp),
+        .background(Pal.card).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Récepteur HF : patch SSB", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text("Récepteur HF : patch SSB", color = Pal.txt, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         val (txt, col) = when (ssb) {
             1 -> "Installé dans le poste : l'USB et la LSB marchent, les mises à jour du firmware le gardent." to ScrGreen
             2 -> "Dans le firmware seulement : sa copie dans la mémoire du poste a échoué." to ScrAmber
@@ -94,11 +98,11 @@ private fun SsbCard(model: MainViewModel, connected: Boolean, ssb: Int) {
                 LinearProgressIndicator(progress = { s.done.toFloat() / s.total.coerceAtLeast(1) },
                     modifier = Modifier.fillMaxWidth().height(6.dp))
                 Text("Envoi : %d %%".format(s.done * 100L / s.total.coerceAtLeast(1)),
-                    color = Color.White, fontSize = 13.sp)
+                    color = Pal.txt, fontSize = 13.sp)
             }
             Step.Searching, Step.Connecting -> LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp))
             is Step.Done -> Text(s.message, color = ScrGreen, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            is Step.Failed -> Text(s.message, color = Color(0xFFFF6B5E), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            is Step.Failed -> Text(s.message, color = Pal.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Step.Idle -> {}
         }
         if (step.busy) {
@@ -195,12 +199,12 @@ private fun PttTile(model: MainViewModel, enabled: Boolean) {
             }
         }) { Text(if (audio) "Son : oui" else "Son : non", fontSize = 13.sp) }
         Box(Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(10.dp))
-            .background(if (!enabled) ScrLine else if (down) ScrRed else Color(0xFF7A1F1F))
+            .background(if (!enabled) ScrLine else if (down) ScrRed else Pal.badBg)
             .pointerInput(enabled) {
                 // un appui passe en émission, le suivant revient en réception
                 if (enabled) detectTapGestures(onTap = { down = !down })
             }, contentAlignment = Alignment.Center) {
-            Text(if (down) "ÉMISSION — appui : fin" else "PTT", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(if (down) "ÉMISSION — appui : fin" else "PTT", color = Pal.txt, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
     }
     if (note.isNotEmpty()) Text(note, color = ScrAmber, fontSize = 12.sp)
@@ -223,26 +227,34 @@ fun RadioScreen(model: MainViewModel) {
     // le poste décrit son écran ; sinon un seul VFO, tiré de l'état du poste
     val hasPanel = connected && ui.panel.vfo.size == 3 && now - ui.panel.at < 4_000
     // un poste à deux VFO laisse le troisième emplacement de la trame vide
-    val panel: RadioPanel = if (hasPanel) ui.panel.copy(vfo = ui.panel.vfo.take(st.vfoCount)) else RadioPanel(
+    // un VFO que le poste n'affiche pas (deux VFO à l'écran) : retiré, ou
+    // gardé en retrait quand il veille l'APRS -- jamais le VFO en service
+    val panel: RadioPanel = if (hasPanel) ui.panel.copy(vfo = ui.panel.vfo.take(st.vfoCount)
+        .filterIndexed { i, v -> !v.hidden || v.aprs || i == ui.panel.active }) else RadioPanel(
         active = 0, status = 1, rssi = st.rssi,
         vfo = listOf(PanelVfo(rxHz = st.freqHz,
             mode = when { st.rxMode == 0xFF -> 3; st.modulation == 2 -> 1; st.modulation == 1 -> 2; else -> 0 },
             wide = !st.narrow)))
-    val inDecoder = fresh && st.rxMode == 0xFF && st.kind != 0xFF
+    // un décodeur gardé sur le VFO n'est pas un écran de décodeur : le poste reste sur ses VFO
+    val inDecoder = fresh && st.rxMode == 0xFF && st.kind != 0xFF && !st.vfoDecOn
 
     var pad by remember { mutableStateOf(false) }
     var modes by remember { mutableStateOf(false) }
+    var mem by remember { mutableStateOf(false) }
 
+    // le poste est sur son écran satellites : c'est lui qu'on montre
+    val satOn = connected && ui.sat.at != 0L && now - ui.sat.at < 5_000
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().aspectRatio(0.75f)
+        if (satOn) SatPanel(ui.sat)
+        else Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().aspectRatio(0.75f)
             .clip(RoundedCornerShape(10.dp)).background(ScrBg)
             .border(1.dp, ScrLine, RoundedCornerShape(10.dp)).padding(6.dp)) {
             // barre d'état : VFO en service, réception / émission, batterie
             Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.background(ScrCyan, RoundedCornerShape(3.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
                     Text(if (hasPanel) "VFO ${"ABC"[panel.active]}" else st.modelName,
-                        color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        color = Pal.onAcc, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(10.dp))
                 val (txt, col) = when {
@@ -255,16 +267,19 @@ fun RadioScreen(model: MainViewModel) {
                 Text(txt, color = col, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.weight(1f))
                 if (hasPanel && st.hasVbat) Text("%.1fV  %d%%".format(panel.vbat / 1000.0, panel.charge),
-                    color = Color.White, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                    color = Pal.txt, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
             }
             Spacer(Modifier.height(4.dp))
             panel.vfo.forEachIndexed { i, v ->
                 val act = i == panel.active
-                Column(Modifier.fillMaxWidth().weight(1f).padding(vertical = 2.dp)
+                // en retrait : il n'est pas sur l'écran du poste, il veille l'APRS
+                val ghost = v.hidden && !act
+                Column(Modifier.fillMaxWidth().weight(if (ghost) 0.45f else 1f).padding(vertical = 2.dp)
+                    .alpha(if (ghost) 0.45f else 1f)
                     .clip(RoundedCornerShape(6.dp))
                     .background(if (act) ScrRow else ScrBg)
                     .border(1.dp, if (act) ScrCyan else ScrLine, RoundedCornerShape(6.dp))
-                    .clickable(enabled = connected && hasPanel && !act) {
+                    .clickable(enabled = connected && hasPanel && !act && !ghost) {
                         scope.launch { model.messages.vfoSel(i) }
                     }
                     .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -274,7 +289,7 @@ fun RadioScreen(model: MainViewModel) {
                             Box(Modifier.background(if (act) ScrCyan else ScrBg, RoundedCornerShape(3.dp))
                                 .border(1.dp, if (act) ScrCyan else ScrDim, RoundedCornerShape(3.dp))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)) {
-                                Text("${"ABC"[i]}", color = if (act) Color.Black else ScrDim,
+                                Text("${"ABC"[i]}", color = if (act) Pal.onAcc else ScrDim,
                                     fontSize = 18.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.width(8.dp))
@@ -284,8 +299,8 @@ fun RadioScreen(model: MainViewModel) {
                         Row(Modifier.clickable(enabled = connected && act) { pad = true },
                             verticalAlignment = Alignment.Bottom) {
                             Text(if (f == 0L) "---.---" else "%d.%03d".format(f / 1_000_000, (f % 1_000_000) / 1_000),
-                                color = if (act) Color.White else ScrLabel,
-                                fontSize = if (act) 36.sp else 30.sp, fontWeight = FontWeight.Bold,
+                                color = if (act) Pal.txt else ScrLabel,
+                                fontSize = if (act) 36.sp else if (ghost) 22.sp else 30.sp, fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace)
                             Text("%02d".format((f % 1_000) / 10), color = if (act) ScrViolet else ScrDim,
                                 fontSize = 18.sp, fontFamily = FontFamily.Monospace,
@@ -294,20 +309,24 @@ fun RadioScreen(model: MainViewModel) {
                         Spacer(Modifier.weight(1f))
                         if (v.aprs) Box(Modifier.background(ScrMagenta, RoundedCornerShape(3.dp))
                             .padding(horizontal = 5.dp, vertical = 1.dp)) {
-                            Text("APRS", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("APRS", color = Pal.onAcc, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     // mode et largeur (un appui ouvre la liste), décalage, canal
-                    Row(verticalAlignment = Alignment.CenterVertically,
+                    if (!ghost) Row(verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val mode = when (v.mode) { 1 -> "AM"; 2 -> "DISC"; 3 -> "DEC"; else -> "FM" }
+                        val mode = when (v.mode) {
+                            1 -> "AM"; 2 -> "DISC"
+                            3 -> if (st.vfoDecOn && act) RadioStatus.kindName(st.kind) else "DEC"
+                            else -> "FM" }
                         Text("$mode ${if (v.wide) "25K" else "12.5K"}",
                             color = if (act) ScrAmber else ScrLabel, fontSize = 14.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.clickable(enabled = connected && act) { modes = true })
                         if (v.txOffHz != 0) Text("%+.3f".format(v.txOffHz / 1_000_000.0),
                             color = ScrLabel, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
                         if (hasPanel) Text(if (v.memory) "M${v.chan} ${v.name}" else "VFO",
-                            color = if (act) ScrCyan else ScrLabel, fontSize = 13.sp, maxLines = 1)
+                            color = if (act) ScrCyan else ScrLabel, fontSize = 13.sp, maxLines = 1,
+                            modifier = Modifier.clickable(enabled = connected && act && st.vfoDec >= 0) { mem = true })
                     }
                     if (act) {
                         if (hasPanel) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -339,7 +358,7 @@ fun RadioScreen(model: MainViewModel) {
         Spacer(Modifier.height(10.dp))
         if (inDecoder) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Le poste est en mode ${RadioStatus.kindName(st.kind)}.", color = Color.White, fontSize = 13.sp)
+                Text("Le poste est en mode ${RadioStatus.kindName(st.kind)}.", color = Pal.txt, fontSize = 13.sp)
                 OutlinedButton(onClick = { scope.launch { model.messages.setMode(0xFF) } }) { Text("Retour FM") }
             }
             Spacer(Modifier.height(6.dp))
@@ -350,6 +369,7 @@ fun RadioScreen(model: MainViewModel) {
         }
         Text(when {
             !connected -> "Connectez la liaison (bouton en haut)."
+            satOn -> "Écran satellites du poste. Le suivi se commande sur le poste."
             hasPanel -> "Appui sur un VFO : le mettre en service. Sur sa fréquence : la changer. Sur son mode : le choisir."
             else -> "Appui sur la fréquence : la changer. Sur le mode : le choisir."
         }, color = ScrLabel, fontSize = 12.sp)
@@ -362,12 +382,62 @@ fun RadioScreen(model: MainViewModel) {
 
     if (pad) FreqPad(onDismiss = { pad = false }, onApply = { hz ->
         pad = false
-        scope.launch { model.messages.setMode(st.kind, hz) }
+        scope.launch { model.messages.setMode(st.tuneKind, hz) }
     })
+    if (mem) {
+        // VFO ou mémoire pour le VFO en service, et le canal mémoire
+        val onMem = ui.panel.vfo.getOrNull(ui.panel.active)?.memory == true
+        val onChan = ui.panel.vfo.getOrNull(ui.panel.active)?.chan ?: 0
+        LaunchedEffect(Unit) { if (ui.channels.count < 0) model.messages.refreshChannels() }
+        AlertDialog(
+            onDismissRequest = { mem = false },
+            containerColor = Pal.card,
+            title = { Text("VFO ${"ABC"[ui.panel.active.coerceIn(0, 2)]} : VFO ou mémoire", color = Pal.txt, fontSize = 17.sp) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { mem = false; scope.launch { model.messages.chSel(RadioStatus.TO_VFO) } },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (!onMem) Pal.okBg else Pal.prim)) { Text("VFO") }
+                        Button(onClick = { mem = false; scope.launch { model.messages.chSel(RadioStatus.TO_MEM) } },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (onMem) Pal.okBg else Pal.prim)) { Text("Mémoire") }
+                    }
+                    val list = ui.channels.items.values.sortedBy { it.pos }
+                    Text(when {
+                            list.isNotEmpty() -> "Canaux mémoire"
+                            ui.channels.loading || ui.channels.count != 0 -> "Lecture des canaux du poste…"
+                            else -> "Aucun canal mémoire dans le poste."
+                        }, color = ScrLabel, fontSize = 12.sp)
+                    androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 340.dp)) {
+                        items(list.size) { i ->
+                            val c = list[i]
+                            val here = onMem && onChan == c.pos + 1
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
+                                .background(if (here) Pal.okBg.copy(alpha = 0.35f) else Color.Transparent)
+                                .clickable { mem = false; scope.launch { model.messages.chSel(c.pos) } }
+                                .padding(horizontal = 8.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text("%3d".format(c.pos + 1), color = ScrLabel, fontSize = 13.sp,
+                                    fontFamily = FontFamily.Monospace)
+                                Text(c.name.ifEmpty { "—" }, color = Pal.txt, fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold, maxLines = 1,
+                                    modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
+                                Text("%.4f".format(c.rxHz / 1_000_000.0), color = Pal.acc, fontSize = 14.sp,
+                                    fontFamily = FontFamily.Monospace)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { OutlinedButton(onClick = { mem = false }) { Text("Fermer") } })
+    }
     if (modes) AlertDialog(
         onDismissRequest = { modes = false },
-        containerColor = Color(0xFF14233A),
-        title = { Text("Mode du poste", color = Color.White, fontSize = 17.sp) },
+        containerColor = Pal.card,
+        title = { Text("Mode du poste", color = Pal.txt, fontSize = 17.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("FM large (25 kHz)" to 0x00, "FM étroite (12,5 kHz)" to 0x10,
@@ -376,10 +446,44 @@ fun RadioScreen(model: MainViewModel) {
                     Button(onClick = { modes = false; scope.launch { model.messages.setMode(0xFF, 0, rx) } },
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (cur) Color(0xFF1F7A43) else Color(0xFF2F7BFF))) { Text(name) }
+                            containerColor = if (cur) Pal.okBg else Pal.prim)) { Text(name) }
                 }
-                Text("Décodeurs", color = ScrLabel, fontSize = 12.sp)
-                RadioStatus.SWITCHABLE.chunked(4).forEachIndexed { row, names ->
+                // le décodeur gardé sur ce VFO : le poste reste sur ses VFO (l'écran
+                // d'un décodeur se choisit dans le volet Décodage)
+                val vfo = panel.active
+                if (st.vfoDec >= 0 && st.twoVfo && hasPanel && vfo in 0..1) {
+                    Text("Décodeur sur le VFO ${"AB"[vfo]}", color = ScrLabel, fontSize = 12.sp)
+                    val curIdx = if (st.vfoDecVfo == vfo) st.vfoDecIdx else -1
+                    (listOf("Aucun") + RadioStatus.VFO_DECODERS).chunked(4).forEachIndexed { row, names ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            names.forEachIndexed { j, name ->
+                                val idx = row * 4 + j - 1
+                                val cur = idx == curIdx
+                                OutlinedButton(onClick = {
+                                        modes = false
+                                        // « Aucun » ne touche pas au décodeur gardé par l'autre VFO
+                                        if (idx >= 0 || curIdx >= 0) scope.launch {
+                                            model.messages.vfoDec(RadioStatus.vfoDecValue(vfo, idx)) }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    border = androidx.compose.foundation.BorderStroke(
+                                        if (cur) 2.dp else 1.dp, if (cur) Pal.ok else Pal.line),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp)) {
+                                    Text(name, fontSize = 11.sp, maxLines = 1,
+                                        color = if (cur) Pal.ok else Pal.txt)
+                                }
+                            }
+                        }
+                    }
+                    Text("Les trames s'affichent ici et dans Décodage. L'écran d'un décodeur : volet Décodage.",
+                        color = ScrLabel, fontSize = 11.sp)
+                } else if (st.vfoDec >= 0) {
+                    Text(if (st.twoVfo) "Décodeur sur VFO : VFO A ou B seulement."
+                         else "Décodeur sur un VFO : mettre le poste en deux VFO (Display → 2 VFO). " +
+                              "L'écran d'un décodeur : volet Décodage.",
+                        color = ScrLabel, fontSize = 12.sp)
+                } else Text("Décodeurs", color = ScrLabel, fontSize = 12.sp)
+                if (st.vfoDec < 0) RadioStatus.SWITCHABLE.chunked(4).forEachIndexed { row, names ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         names.forEachIndexed { j, name ->
                             val k = row * 4 + j
@@ -387,7 +491,7 @@ fun RadioScreen(model: MainViewModel) {
                                 modifier = Modifier.weight(1f),
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp)) {
                                 Text(name, fontSize = 11.sp, maxLines = 1,
-                                    color = if (inDecoder && st.kind == k) ScrGreen else Color.White)
+                                    color = if (inDecoder && st.kind == k) ScrGreen else Pal.txt)
                             }
                         }
                     }
@@ -395,4 +499,111 @@ fun RadioScreen(model: MainViewModel) {
             }
         },
         confirmButton = { OutlinedButton(onClick = { modes = false }) { Text("Fermer") } })
+}
+
+
+/** Une couleur du poste (RGB565) dans le thème : le blanc suit le texte, le reste s'assombrit sur fond clair. */
+private fun c565(v: Int): Color {
+    val r = ((v shr 11) and 31) * 255 / 31; val g = ((v shr 5) and 63) * 255 / 63; val b = (v and 31) * 255 / 31
+    if (r > 200 && g > 200 && b > 200) return Pal.txt
+    if (r in 120..180 && g in 120..180 && b in 120..180) return Pal.dim
+    val k = if (Pal.light) 0.55f else 1f
+    return Color((r * k).toInt(), (g * k).toInt(), (b * k).toInt())
+}
+
+/** L'écran satellites du poste : la liste des passages, ou le satellite suivi sur la carte du ciel. */
+@Composable
+private fun SatPanel(s: fr.f4dvk.rd55sstv.link.SatScr) {
+    Column(Modifier.widthIn(max = 380.dp).fillMaxWidth()
+        .clip(RoundedCornerShape(10.dp)).background(ScrBg)
+        .border(1.dp, ScrLine, RoundedCornerShape(10.dp)).padding(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.background(ScrCyan, RoundedCornerShape(3.dp)).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                Text("SAT", color = Pal.onAcc, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(s.title, color = Pal.txt, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                modifier = Modifier.weight(1f))
+            Text(s.clock, color = ScrLabel, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
+        }
+        if (s.status.isNotEmpty()) Text(s.status, color = c565(s.statusColor), fontSize = 13.sp,
+            maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        Spacer(Modifier.height(6.dp))
+        if (s.view == 0) {
+            if (s.rows.isEmpty()) Text("…", color = ScrLabel, fontSize = 13.sp)
+            s.rows.take(s.nrows).forEachIndexed { i, r ->
+                val on = i == s.sel
+                Row(Modifier.fillMaxWidth().padding(vertical = 1.dp).clip(RoundedCornerShape(4.dp))
+                    .background(if (on) ScrCyan.copy(alpha = 0.16f) else Color.Transparent)
+                    .padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(r.name, color = if (on) Pal.txt else ScrLabel, fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1.2f))
+                    Text(r.whenTxt, color = c565(r.color), fontSize = 14.sp, fontFamily = FontFamily.Monospace,
+                        maxLines = 1, modifier = Modifier.weight(1f))
+                    Text(r.info, color = ScrLabel, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+                }
+            }
+            return@Column
+        }
+        Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+            // la carte du ciel : nord en haut, horizon au bord, zénith au centre
+            val grid = ScrLine; val track = ScrCyan; val lab = ScrLabel
+            val okC = ScrGreen; val warnC = ScrAmber; val badC = ScrRed; val satC = ScrMagenta; val edge = Pal.txt
+            androidx.compose.foundation.Canvas(Modifier.weight(1f).aspectRatio(1f)) {
+                val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
+                val rad = size.minDimension / 2 - 14.dp.toPx()
+                fun at(az: Int, el: Int): androidx.compose.ui.geometry.Offset {
+                    val d = rad * (90 - el.coerceIn(0, 90)) / 90f
+                    val a = Math.toRadians(az.toDouble())
+                    return androidx.compose.ui.geometry.Offset(c.x + d * Math.sin(a).toFloat(), c.y - d * Math.cos(a).toFloat())
+                }
+                val st = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx())
+                for (k in 1..3) drawCircle(if (k == 3) lab else grid, rad * k / 3f, c, style = st)
+                drawLine(grid, androidx.compose.ui.geometry.Offset(c.x - rad, c.y), androidx.compose.ui.geometry.Offset(c.x + rad, c.y), 1.dp.toPx())
+                drawLine(grid, androidx.compose.ui.geometry.Offset(c.x, c.y - rad), androidx.compose.ui.geometry.Offset(c.x, c.y + rad), 1.dp.toPx())
+                val paint = android.graphics.Paint().apply {
+                    color = android.graphics.Color.argb(255, (lab.red * 255).toInt(), (lab.green * 255).toInt(), (lab.blue * 255).toInt())
+                    textSize = 11.dp.toPx(); textAlign = android.graphics.Paint.Align.CENTER; isAntiAlias = true }
+                drawContext.canvas.nativeCanvas.apply {
+                    drawText("N", c.x, c.y - rad - 3.dp.toPx(), paint)
+                    drawText("S", c.x, c.y + rad + 12.dp.toPx(), paint)
+                    drawText("E", c.x + rad + 8.dp.toPx(), c.y + 4.dp.toPx(), paint)
+                    drawText("O", c.x - rad - 8.dp.toPx(), c.y + 4.dp.toPx(), paint)
+                }
+                val pts = s.pts.take(s.npts)
+                for (i in 1 until pts.size)
+                    drawLine(track, at(pts[i - 1].first, pts[i - 1].second), at(pts[i].first, pts[i].second), 2.dp.toPx())
+                pts.firstOrNull()?.let { drawCircle(okC, 4.dp.toPx(), at(it.first, it.second)) }
+                pts.lastOrNull()?.let { if (pts.size > 1) drawCircle(badC, 4.dp.toPx(), at(it.first, it.second)) }
+                s.heard.take(s.nheard).forEach { h ->
+                    drawCircle(if (h.lv <= 12) okC else if (h.lv <= 18) warnC else badC, 3.dp.toPx(), at(h.az, h.el)) }
+                if (s.up) {
+                    drawCircle(edge, 7.dp.toPx(), at(s.az, s.el))
+                    drawCircle(satC, 5.dp.toPx(), at(s.az, s.el))
+                }
+            }
+            // le niveau du récepteur : la lecture S, les segments du bas vers le haut, les dBm
+            Column(Modifier.width(58.dp).fillMaxHeight().padding(start = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                val live = s.rx >= 2
+                Text(s.sRead, color = if (s.rx == 3) ScrRed else if (live) ScrGreen else ScrLabel,
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Column(Modifier.weight(1f).padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    for (k in 21 downTo 0) Box(Modifier.weight(1f).width(26.dp).background(when {
+                        k < s.lit && s.rx == 1 -> ScrDim
+                        k < s.lit -> if (k < 12) ScrGreen else if (k < 18) ScrAmber else ScrRed
+                        k == s.peak - 1 -> ScrLabel
+                        else -> ScrLine }))
+                }
+                Text(s.dbm, color = ScrLabel, fontSize = 11.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        s.lines.forEachIndexed { i, l ->
+            if (l.isNotEmpty()) Text(l, color = c565(s.lineColors.getOrElse(i) { 0xFFFF }),
+                fontSize = if (s.lineBig and (1 shl i) != 0) 20.sp else 14.sp,
+                fontWeight = if (s.lineBig and (1 shl i) != 0) FontWeight.Bold else FontWeight.Normal,
+                fontFamily = FontFamily.Monospace, maxLines = 1)
+        }
+    }
 }
