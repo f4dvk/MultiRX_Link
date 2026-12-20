@@ -25,10 +25,49 @@ data class AckState(
     val to: String = "",
 ) {
     val label: String get() = when (state) {
-        1 -> "n°%02d envoyé %d/3 → %s, attente d'ack".format(seq, tries, to)
+        1 -> if (tries == 0) "n°%02d → %s, en attente d'émission par le poste".format(seq, to)
+             else "n°%02d envoyé %d/3 → %s, attente d'ack".format(seq, tries, to)
         2 -> "n°%02d ACQUITTÉ par %s".format(seq, to)
         3 -> "n°%02d sans ack (%s)".format(seq, to)
         else -> "rien d'envoyé"
+    }
+}
+
+/**
+ * Un message libre envoyé depuis l'application. state : 0 remis au poste,
+ * 1 en attente d'ack, 2 acquitté, 3 sans ack après les relances (ou remplacé
+ * par un envoi plus récent : le poste n'en suit qu'un), 4 refusé par le poste.
+ */
+data class SentMsg(
+    val id: Long, val to: String, val text: String, val at: Long,
+    val seq: Int = 0, val state: Int = 0, val tries: Int = 0,
+) {
+    val label: String get() = when (state) {
+        0 -> "remis au poste"
+        1 -> if (tries == 0) "n°%02d, en attente d'émission".format(seq)
+             else "n°%02d émis %d/3, attente d'ack".format(seq, tries)
+        2 -> "n°%02d acquitté".format(seq)
+        4 -> "refusé par le poste"
+        else -> if (seq != 0) "n°%02d sans ack".format(seq) else "sans ack"
+    }
+    val canResend: Boolean get() = state >= 3
+
+    companion object {
+        /** L'état d'ack du poste appliqué à l'historique (récent en tête). */
+        fun apply(list: List<SentMsg>, a: AckState): List<SentMsg> {
+            if (a.kind != 2 || a.state !in 1..3) return list
+            val i = list.indexOfFirst { it.state <= 1 }
+            if (i < 0) return list
+            val e = list[i]
+            if (!e.to.equals(a.to.trim(), true)) return list
+            // pas encore de numéro : seul un envoi en cours le donne (un ancien
+            // état « acquitté » d'un message précédent ne compte pas)
+            if (e.seq == 0 && a.state != 1) return list
+            if (e.seq != 0 && e.seq != a.seq) return list
+            return list.toMutableList().also {
+                it[i] = e.copy(seq = a.seq, state = a.state, tries = a.tries)
+            }
+        }
     }
 }
 
@@ -316,6 +355,7 @@ data class MsgUi(
     val link: LinkState = LinkState.Off,
     val ack: AckState = AckState(),
     val received: List<RxMsg> = emptyList(),
+    val sent: List<SentMsg> = emptyList(),     // messages envoyés d'ici, récent en tête
     val stations: Map<String, Station> = emptyMap(),
     val note: String = "",
     val log: List<String> = emptyList(),       // journal BLE (diagnostic), récent en tête
@@ -561,9 +601,21 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                 pollFast = false
                 poller = scope.launch {
                     var fails = 0
+                    var askedAt = 0L
                     while (true) {
                         if (!lending) {
-                            val ok = runCatching { t.write(nextRequest()) }.isSuccess
+                            // un message attend son ack : l'état est redemandé
+                            // toutes les 4 s (la réponse qui annonce un
+                            // changement peut se perdre, et le poste ne la
+                            // redonne pas de lui-même)
+                            val nowMs = System.currentTimeMillis()
+                            val askState = nowMs - askedAt > 4000 &&
+                                _state.value.sent.any { it.state <= 1 }
+                            if (askState) askedAt = nowMs
+                            val ok = runCatching {
+                                t.write(if (askState) Proto.frame(Proto.MSGSTATE, nextSeq())
+                                        else nextRequest())
+                            }.isSuccess
                             if (!ok) { if (++fails % 5 == 1) log("POLL écriture en échec") }
                             else fails = 0
                         }
@@ -1322,7 +1374,7 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                     tries = r.payload[3].toInt() and 0xFF,
                     to = str(r.payload, 4, 10),
                 )
-                _state.update { it.copy(ack = a) }
+                _state.update { it.copy(ack = a, sent = SentMsg.apply(it.sent, a)) }
             }
             Proto.MSGRX -> if (r.payload.size >= 18) {
                 val m = RxMsg(
@@ -1396,7 +1448,12 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
             Proto.MSGSEND, Proto.RPTSEND, Proto.SARSEND -> if (r.payload.isNotEmpty()) {
                 val ok = (r.payload[0].toInt() and 0xFF) == Proto.OK
                 _state.update {
-                    it.copy(note = if (ok) "" else
+                    val sent = if (ok || type != Proto.MSGSEND) it.sent else {
+                        val i = it.sent.indexOfFirst { e -> e.state == 0 }
+                        if (i < 0) it.sent
+                        else it.sent.toMutableList().also { l -> l[i] = l[i].copy(state = 4) }
+                    }
+                    it.copy(sent = sent, note = if (ok) "" else
                         "le poste a refusé l'envoi : indicatif (Call) réglé ? mode FM ?")
                 }
             }
@@ -1427,7 +1484,30 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
         System.arraycopy(tb, 0, p, 0, tb.size.coerceAtMost(9))
         val xb = text.toByteArray(Charsets.ISO_8859_1)
         System.arraycopy(xb, 0, p, 10, xb.size.coerceAtMost(67))
-        return send(Proto.MSGSEND, p)
+        val ok = send(Proto.MSGSEND, p)
+        if (ok) {
+            val now = System.currentTimeMillis()
+            _state.update {
+                // le poste ne suit qu'un envoi : le précédent encore en attente est abandonné
+                val old = it.sent.map { e -> if (e.state <= 1) e.copy(state = 3) else e }
+                it.copy(sent = (listOf(SentMsg(now, to.uppercase(), text.take(67), now)) + old).take(30))
+            }
+        }
+        return ok
+    }
+
+    /** Renvoie un message de l'historique : il y reprend sa place en tête. */
+    suspend fun resend(m: SentMsg): Boolean {
+        _state.update { it.copy(sent = it.sent.filter { e -> e.id != m.id }) }
+        return sendMessage(m.to, m.text)
+    }
+
+    fun removeSent(m: SentMsg) {
+        _state.update { it.copy(sent = it.sent.filter { e -> e.id != m.id }) }
+    }
+
+    fun clearSent() {
+        _state.update { it.copy(sent = emptyList()) }
     }
 
     /** Report 121 MHz : signal 0-9 (0 = balise pas entendue), cap 0-359. */

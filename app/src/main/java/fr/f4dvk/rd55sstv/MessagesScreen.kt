@@ -108,9 +108,47 @@ fun MessagesScreen(model: MainViewModel) {
                 modifier = Modifier.fillMaxWidth())
             Button(onClick = {
                 model.rememberContact(to)
-                scope.launch { model.messages.sendMessage(to, text) }
+                val t = text
+                text = ""           // le champ est libre dès l'envoi ; le texte reste dans l'historique
+                scope.launch { model.messages.sendMessage(to, t) }
             }, enabled = ui.link == LinkState.Connected && to.isNotBlank() && text.isNotBlank(),
                 modifier = Modifier.fillMaxWidth()) { Text("Envoyer le message") }
+        }
+
+        // messages envoyés d'ici, avec l'état de leur ack
+        if (ui.sent.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Envoyés", color = Pal.txt, fontWeight = FontWeight.SemiBold)
+                Text("tout effacer", color = Dim, fontSize = 12.sp,
+                    modifier = Modifier.clickable { model.messages.clearSent() })
+            }
+            val fmtS = SimpleDateFormat("HH:mm", Locale.FRANCE)
+            ui.sent.forEach { m ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                    .background(Panel).padding(12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("→ " + m.to, color = Blue, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(fmtS.format(Date(m.at)), color = Dim, fontSize = 12.sp)
+                            Text("  ✕", color = Dim, fontSize = 15.sp,
+                                modifier = Modifier.clickable { model.messages.removeSent(m) }
+                                    .padding(start = 6.dp))
+                        }
+                    }
+                    Text(m.text, color = Pal.txt, fontSize = 17.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(m.label, color = when (m.state) {
+                            2 -> Green; 3, 4 -> Red; 1 -> Orange; else -> Dim
+                        }, fontSize = 13.sp)
+                        if (m.canResend) OutlinedButton(
+                            onClick = { scope.launch { model.messages.resend(m) } },
+                            enabled = ui.link == LinkState.Connected) { Text("Renvoyer") }
+                    }
+                }
+            }
         }
 
         // messages reçus par le poste pour son indicatif
