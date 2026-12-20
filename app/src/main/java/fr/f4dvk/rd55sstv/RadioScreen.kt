@@ -307,6 +307,11 @@ fun RadioScreen(model: MainViewModel) {
                                 modifier = Modifier.padding(start = 2.dp, bottom = 5.dp))
                         }
                         Spacer(Modifier.weight(1f))
+                        if (v.scanning) Box(Modifier.background(ScrAmber, RoundedCornerShape(3.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)) {
+                            Text(if (ui.panel.scanN > 0) "SCAN ${ui.panel.scanAt}/${ui.panel.scanN}" else "SCAN",
+                                color = Pal.onAcc, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                         if (v.aprs) Box(Modifier.background(ScrMagenta, RoundedCornerShape(3.dp))
                             .padding(horizontal = 5.dp, vertical = 1.dp)) {
                             Text("APRS", color = Pal.onAcc, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -405,6 +410,23 @@ fun RadioScreen(model: MainViewModel) {
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = if (onMem) Pal.okBg else Pal.prim)) { Text("Mémoire") }
                     }
+                    // le balayage des canaux cochés, sur ce VFO (jamais celui de l'APRS)
+                    val meVfo = ui.panel.active
+                    val scanHere = ui.panel.scanVfo == meVfo
+                    val marked = ui.channels.items.values.count { it.scan }
+                    val isAprsVfo = ui.panel.vfo.getOrNull(meVfo)?.aprs == true
+                    Button(onClick = { mem = false; scope.launch { model.messages.scan(!scanHere, meVfo) } },
+                        enabled = scanHere || (!isAprsVfo && marked > 0),
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (scanHere) Pal.bad else Pal.acc2)) {
+                        Text(when {
+                            scanHere -> "Arrêter le scan"
+                            isAprsVfo -> "Scan : pas sur le VFO de l'APRS"
+                            marked == 0 -> "Scan : aucun canal coché"
+                            else -> "Scan des $marked canaux cochés"
+                        })
+                    }
                     val list = ui.channels.items.values.sortedBy { it.pos }
                     Text(when {
                             list.isNotEmpty() -> "Canaux mémoire"
@@ -422,7 +444,7 @@ fun RadioScreen(model: MainViewModel) {
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text("%3d".format(c.pos + 1), color = ScrLabel, fontSize = 13.sp,
                                     fontFamily = FontFamily.Monospace)
-                                Text(c.name.ifEmpty { "—" }, color = Pal.txt, fontSize = 15.sp,
+                                Text((if (c.scan) "● " else "") + c.name.ifEmpty { "—" }, color = Pal.txt, fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold, maxLines = 1,
                                     modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
                                 Text("%.4f".format(c.rxHz / 1_000_000.0), color = Pal.acc, fontSize = 14.sp,

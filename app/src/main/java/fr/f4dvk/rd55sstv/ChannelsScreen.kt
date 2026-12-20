@@ -137,6 +137,7 @@ fun ChannelsScreen(model: MainViewModel) {
                             if (c.rxDcs != 0 || c.txDcs != 0) append("  DCS")
                             append("  ${when { c.powerMw >= 4000 -> "H"; c.powerMw >= 2000 -> "M"; else -> "L" }}")
                             if (c.rxOnly) append("  RX seul")
+                            if (c.scan) append("  SCAN")
                             grids[c.pos]?.let { append("  $it") }
                         }, color = ChDim, fontSize = 12.sp, maxLines = 1)
                     }
@@ -227,6 +228,7 @@ internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemCh
     var wide by remember { mutableStateOf(c0.wide) }
     var pwr by remember { mutableStateOf(when { c0.powerMw >= 4000 -> 2; c0.powerMw >= 2000 -> 1; else -> 0 }) }
     var rxOnly by remember { mutableStateOf(c0.rxOnly) }
+    var scan by remember { mutableStateOf(c0.scan) }
     var rxTone by remember { mutableStateOf(c0.rxTone) }
     var txTone by remember { mutableStateOf(c0.txTone) }
     var sure by remember { mutableStateOf(false) }
@@ -318,6 +320,10 @@ internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemCh
                         Text("Réception seule", color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         androidx.compose.material3.Switch(checked = rxOnly, onCheckedChange = { rxOnly = it })
                     }
+                    if (!c0.isAprs) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Dans la liste de scan", color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(checked = scan, onCheckedChange = { scan = it })
+                    }
                 }
 
                 Section("Tonalités CTCSS") {
@@ -354,7 +360,7 @@ internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemCh
                     colors = ButtonDefaults.buttonColors(containerColor = ChBlue), onClick = {
                         onSave(c0.copy(name = if (c0.isAprs) c0.name else name.trim(), rxHz = rxHz!!, txHz = txHz!!,
                             am = mod == 2, discri = mod == 1, wide = wide,
-                            powerMw = intArrayOf(1000, 2500, 5000)[pwr], rxOnly = rxOnly,
+                            powerMw = intArrayOf(1000, 2500, 5000)[pwr], rxOnly = rxOnly, scan = scan,
                             rxTone = rxTone, txTone = txTone, mode = 1,
                             // locator inchangé : la position exacte est gardée ; changé : son centre
                             lat = if (grid.equals(grid0, true)) c0.lat else gridPos?.first,

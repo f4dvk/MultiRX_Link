@@ -139,6 +139,8 @@ data class PanelVfo(
     val chan: Int = 0,
     val power: Char = 'L',
     val name: String = "",
+    /** Il balaie les canaux cochés. */
+    val scanning: Boolean = false,
 )
 
 /** L'écran satellites du poste (trame SATSCR, par pages). */
@@ -169,6 +171,9 @@ data class RadioPanel(
     val rssi: Int = 0,
     val stepHz: Long = 0,
     val vfo: List<PanelVfo> = emptyList(),
+    val scanVfo: Int = -1,        // VFO qui balaie (-1 aucun), son rang et le nombre de canaux cochés
+    val scanAt: Int = 0,
+    val scanN: Int = 0,
     val at: Long = 0,
 )
 
@@ -183,6 +188,7 @@ data class MemChannel(
     val powerMw: Int = 1000,      // 1000 bas, 2500 moyen, 5000 haut
     val wide: Boolean = true,     // 25 kHz, sinon 12,5
     val rxOnly: Boolean = false,
+    val scan: Boolean = false,    // dans la liste de balayage du poste
     val discri: Boolean = false,
     val am: Boolean = false,
     val mode: Int = 1,            // enum opmode du firmware, 1 = FM
@@ -203,7 +209,7 @@ data class MemChannel(
         fun w32(at: Int, v: Long) { for (i in 0 until 4) b[at + i] = (v shr (8 * i)).toByte() }
         w32(0, rxHz); w32(4, txHz); w32(8, powerMw.toLong())
         b[12] = ((if (wide) 1 else 0) or (if (rxOnly) 4 else 0) or (if (discri) 8 else 0) or
-                 (if (am) 16 else 0)).toByte()
+                 (if (am) 16 else 0) or (if (scan) 32 else 0)).toByte()
         b[13] = mode.toByte()
         b[14] = (if (rxTone >= 0) 0x80 or rxTone else 0).toByte()
         b[15] = (if (txTone >= 0) 0x80 or txTone else 0).toByte()
@@ -240,6 +246,7 @@ data class MemChannel(
             val place = la != NOPOS.toInt() && lo != NOPOS.toInt()
             return MemChannel(pos = pos, rxHz = u32(0), txHz = u32(4), powerMw = u32(8).toInt(),
                 wide = fl and 1 != 0, rxOnly = fl and 4 != 0, discri = fl and 8 != 0, am = fl and 16 != 0,
+                scan = fl and 32 != 0,
                 mode = u8(13), rxTone = tone(u8(14)), txTone = tone(u8(15)),
                 rxDcs = u8(16), txDcs = u8(17),
                 name = String(p, at + 18, 16, Charsets.ISO_8859_1).substringBefore('\u0000').trim(),
@@ -858,6 +865,10 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
     suspend fun chSel(pos: Int): Boolean =
         send(Proto.CHSEL, byteArrayOf(pos.toByte(), (pos shr 8).toByte()))
 
+    /** Balayage des canaux cochés : marche ou arrêt, sur ce VFO (0..2). */
+    suspend fun scan(on: Boolean, vfo: Int): Boolean =
+        send(Proto.SCAN, byteArrayOf(if (on) 1 else 0, vfo.toByte()))
+
     /** L'annonce d'une trame décodée a été vue. */
     fun dismissPopup() = _state.update { it.copy(decPopup = null) }
 
@@ -1081,14 +1092,17 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                 val fl = u8(o + 9)
                 PanelVfo(rxHz = u32(o), txOffHz = u32(o + 4).toInt(), mode = u8(o + 8),
                     memory = fl and 1 != 0, wide = fl and 2 != 0, aprs = fl and 4 != 0,
-                    hidden = fl and 8 != 0,
+                    hidden = fl and 8 != 0, scanning = fl and 16 != 0,
                     chan = u16(o + 10), power = u8(o + 12).toChar(),
                     name = String(p, o + 13, 12, Charsets.ISO_8859_1).substringBefore('\u0000').trim())
             }
             _state.update { it.copy(panel = RadioPanel(
                 active = u8(0).coerceIn(0, 2), status = u8(1), dual = u8(2) and 1 != 0,
                 sql = u8(3), vbat = u16(4), charge = u8(6), rssi = u16(7).toShort().toInt(),
-                stepHz = u32(9), vfo = vfos, at = System.currentTimeMillis())) }
+                stepHz = u32(9), vfo = vfos,
+                scanVfo = if (p.size >= 91 && u8(88) <= 2) u8(88) else -1,
+                scanAt = if (p.size >= 91) u8(89) else 0, scanN = if (p.size >= 91) u8(90) else 0,
+                at = System.currentTimeMillis())) }
             return
         }
         // Une trame vient d'arriver : on interroge plus vite pour vider la file.
