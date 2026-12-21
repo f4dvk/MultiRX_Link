@@ -1,5 +1,7 @@
 package fr.f4dvk.rd55sstv.link
 
+import fr.f4dvk.rd55sstv.L
+
 /**
  * Protocole de transfert d'image vers le RD-55 Pro, tel que le poste le
  * parle (platform/drivers/BT/btlink_RD55.h dans le depot du firmware, et
@@ -101,28 +103,28 @@ object Proto {
     const val MAX_WRITE = 202
 
     fun statusText(status: Int): String = when (status) {
-        OK -> "terminé"
-        REFUSED -> "refusé : la zone image du poste contient d'autres données"
-        FLASH -> "erreur d'écriture dans la mémoire du poste"
-        CHECKSUM -> "l'image n'est pas arrivée intacte"
-        BADREQ -> "demande refusée par le poste"
-        BUSY -> "le poste est en train d'émettre une image"
-        else -> "réponse inconnue ($status)"
+        OK -> L("terminé")
+        REFUSED -> L("refusé : la zone image du poste contient d'autres données")
+        FLASH -> L("erreur d'écriture dans la mémoire du poste")
+        CHECKSUM -> L("l'image n'est pas arrivée intacte")
+        BADREQ -> L("demande refusée par le poste")
+        BUSY -> L("le poste est en train d'émettre une image")
+        else -> L("réponse inconnue ({})", status)
     }
 
     /** Les mêmes réponses, pour l'envoi du patch SSB. */
     fun ssbStatusText(status: Int): String = when (status) {
-        REFUSED -> "refusé : la zone du patch dans la mémoire du poste contient d'autres données"
-        CHECKSUM -> "le patch n'est pas arrivé intact dans le poste"
-        BUSY -> "le poste est en train de charger le patch : quittez l'écran HF et recommencez"
+        REFUSED -> L("refusé : la zone du patch dans la mémoire du poste contient d'autres données")
+        CHECKSUM -> L("le patch n'est pas arrivé intact dans le poste")
+        BUSY -> L("le poste est en train de charger le patch : quittez l'écran HF et recommencez")
         else -> statusText(status)
     }
 
     /** Les mêmes réponses, pour l'envoi de la table des satellites. */
     fun satStatusText(status: Int): String = when (status) {
-        REFUSED -> "refusé : la zone des satellites dans la mémoire du poste contient d'autres données"
-        CHECKSUM -> "la table n'est pas arrivée intacte dans le poste"
-        BADREQ -> "table refusée par le poste (firmware trop ancien ?)"
+        REFUSED -> L("refusé : la zone des satellites dans la mémoire du poste contient d'autres données")
+        CHECKSUM -> L("la table n'est pas arrivée intacte dans le poste")
+        BADREQ -> L("table refusée par le poste (firmware trop ancien ?)")
         else -> statusText(status)
     }
 

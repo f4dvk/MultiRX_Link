@@ -1,5 +1,7 @@
 package fr.f4dvk.rd55sstv.link
 
+import fr.f4dvk.rd55sstv.L
+
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -75,7 +77,7 @@ class Transfer(
                 if (r.type == (type or 0x80) && r.seq == seq) return r.payload
             }
         }
-        throw TransferException("Le poste ne répond pas. Vérifiez que BT est sur ON (Modes → SSTV → BT).")
+        throw TransferException(L("Le poste ne répond pas. Vérifiez que BT est sur ON (Modes → SSTV → BT)."))
     }
 
     /** Annonce au poste l'abandon du transfert (sinon il reste « actif »). */
@@ -85,7 +87,7 @@ class Transfer(
 
     suspend fun hello(): RadioInfo {
         val p = ask(Proto.HELLO)
-        if (p.size < 12) throw TransferException("Réponse du poste incomplète.")
+        if (p.size < 12) throw TransferException(L("Réponse du poste incomplète."))
         return RadioInfo(
             version = p[0].toInt() and 0xFF,
             maxData = p[1].toInt() and 0xFF,
@@ -102,9 +104,9 @@ class Transfer(
      */
     suspend fun send(data: ByteArray, format: Int, info: RadioInfo,
                      statusText: (Int) -> String = Proto::statusText, onProgress: (Int) -> Unit) {
-        if (data.isEmpty()) throw TransferException("Image vide.")
+        if (data.isEmpty()) throw TransferException(L("Image vide."))
         if (data.size > info.room)
-            throw TransferException("Image trop grande : ${data.size / 1024} Ko pour ${info.room / 1024} Ko dans le poste.")
+            throw TransferException(L("Image trop grande : {} Ko pour {} Ko dans le poste.", data.size / 1024, info.room / 1024))
         val maxData = info.maxData.coerceIn(16, 192)
         resent = 0
 
@@ -127,7 +129,7 @@ class Transfer(
             val now = System.nanoTime()
             if (r == null) {
                 if (now - last > silenceMs * 1_000_000) {       // silence : on repart de ce qui est sur
-                    if (++silences > 8) throw TransferException("La liaison avec le poste est coupée.")
+                    if (++silences > 8) throw TransferException(L("La liaison avec le poste est coupée."))
                     sent = acked
                     last = now
                     resent++

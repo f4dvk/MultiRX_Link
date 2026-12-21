@@ -61,16 +61,16 @@ fun AdrasecScreen(model: MainViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("ADRASEC", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Pal.txt)
-        Text("Reports vers le PCT, émis et suivis par le poste (destinataire : son réglage MsgTo).",
+        Text(L("Reports vers le PCT, émis et suivis par le poste (destinataire : son réglage MsgTo)."),
             color = Pal.sub, fontSize = 14.sp)
 
         if (!connected) Text(
-            "Liaison coupée : activez-la dans l'onglet Messages (et Service → BT → ON sur le poste).",
+            L("Liaison coupée : activez-la dans l'onglet Messages (et Service → BT → ON sur le poste)."),
             color = Orange, fontSize = 13.sp)
 
         // etat de l'ack, tenu par le poste
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Panel).padding(12.dp)) {
-            Text("Dernier envoi", color = Pal.txt, fontWeight = FontWeight.SemiBold)
+            Text(L("Dernier envoi"), color = Pal.txt, fontWeight = FontWeight.SemiBold)
             Text(ui.ack.label, color = when (ui.ack.state) {
                 2 -> Green; 3 -> Red; 1 -> Orange; else -> Dim
             }, fontSize = 14.sp)
@@ -79,8 +79,8 @@ fun AdrasecScreen(model: MainViewModel) {
 
         // report 121,5 MHz
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Report balise 121,5 MHz", color = Pal.txt, fontWeight = FontWeight.SemiBold)
-            Text("Signal 0 = balise non entendue : le report part aussitôt, cap « KO ».",
+            Text(L("Report balise 121,5 MHz"), color = Pal.txt, fontWeight = FontWeight.SemiBold)
+            Text(L("Signal 0 = balise non entendue : le report part aussitôt, cap « KO »."),
                 color = Dim, fontSize = 12.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 (0..4).forEach { v ->
@@ -98,7 +98,7 @@ fun AdrasecScreen(model: MainViewModel) {
                 verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(value = dir, onValueChange = { v ->
                     dir = v.filter { it.isDigit() }.take(3)
-                }, label = { Text("Cap 0-359") }, singleLine = true,
+                }, label = { Text(L("Cap 0-359")) }, singleLine = true,
                     enabled = sig != 0, modifier = Modifier.weight(1f))
                 Button(onClick = {
                     scope.launch { model.messages.sendReport(sig, dir.toIntOrNull() ?: 0) }
@@ -112,17 +112,17 @@ fun AdrasecScreen(model: MainViewModel) {
 
         // position de la derniere balise 406 decodee par le poste
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Balise 406 MHz", color = Pal.txt, fontWeight = FontWeight.SemiBold)
-            Text("Envoie l'identifiant et la position de la dernière balise décodée par le poste " +
-                "(SARSAT <hex> <lat lon> c<pays>).", color = Dim, fontSize = 12.sp)
+            Text(L("Balise 406 MHz"), color = Pal.txt, fontWeight = FontWeight.SemiBold)
+            Text(L("Envoie l'identifiant et la position de la dernière balise décodée par le poste ") +
+                L("(SARSAT <hex> <lat lon> c<pays>)."), color = Dim, fontSize = 12.sp)
             OutlinedButton(onClick = { scope.launch { model.messages.sendSarsat() } },
                 enabled = connected, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text("Envoyer la position SARSAT")
+                Text(L("Envoyer la position SARSAT"))
             }
         }
 
-        Text("Trois émissions à 30 s d'intervalle sur le canal APRS, écoute de l'ack pendant " +
-            "5 minutes. Le poste doit rester à l'écoute du canal APRS pour entendre l'ack.",
+        Text(L("Trois émissions à 30 s d'intervalle sur le canal APRS, écoute de l'ack pendant ") +
+            L("5 minutes. Le poste doit rester à l'écoute du canal APRS pour entendre l'ack."),
             color = Dim, fontSize = 12.sp)
     }
 }

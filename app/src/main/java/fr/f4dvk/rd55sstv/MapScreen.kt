@@ -350,7 +350,7 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
                 1 -> mine.mapNotNull { c ->
                     val m = R.match(c, all, fix?.lat, fix?.lon)
                     if (c.hasPlace && !c.isAprs) fr.f4dvk.rd55sstv.relais.Repeater(
-                        id = 1_000_000_000 + c.pos, call = c.name.ifEmpty { "canal ${c.pos + 1}" },
+                        id = 1_000_000_000 + c.pos, call = c.name.ifEmpty { L("canal {}", c.pos + 1) },
                         lat = c.lat!!, lon = c.lon!!, rxHz = c.rxHz, offsetHz = c.txHz - c.rxHz,
                         mode = if (c.am) "AM" else "FM", toneDHz = 0, city = m?.city ?: "",
                         operational = true) to c
@@ -411,7 +411,7 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
                     val px = (26f * map.resources.displayMetrics.density).toInt()
                     m.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                     m.icon = BitmapDrawable(map.resources, meBitmap(px))
-                    m.title = "Ma position"
+                    m.title = L("Ma position")
                     m.setOnMarkerClickListener { _, _ -> true }
                     map.overlays.add(0, m)
                 }
@@ -472,12 +472,12 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
 
         // les relais : masqués → ceux du poste → ceux proposés
         Text(when {
-                relaisMode == 0 -> "◇ Relais"
-                rel.count == 0 -> "◆ Relais : liste à télécharger (volet Relais)"
-                relaisMode == 1 && ui.channels.count < 0 -> "◆ Relais du poste : poste non connecté"
-                relaisMode == 1 -> "◆ Relais du poste ${relais.size}"
-                proposed.isEmpty() && fix == null -> "◆ Relais proposés : ouvrez le volet Relais"
-                else -> "◆ Relais proposés ${relais.size}"
+                relaisMode == 0 -> L("◇ Relais")
+                rel.count == 0 -> L("◆ Relais : liste à télécharger (volet Relais)")
+                relaisMode == 1 && ui.channels.count < 0 -> L("◆ Relais du poste : poste non connecté")
+                relaisMode == 1 -> L("◆ Relais du poste {}", relais.size)
+                proposed.isEmpty() && fix == null -> L("◆ Relais proposés : ouvrez le volet Relais")
+                else -> L("◆ Relais proposés {}", relais.size)
             },
             color = when (relaisMode) { 0 -> Dim; 1 -> Pal.ok; else -> Pal.acc },
             fontSize = 13.sp, fontWeight = FontWeight.Bold,
@@ -488,7 +488,7 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
 
         val startPos = rememberPositionStarter(model)
         val posOn by model.posRead.collectAsStateWithLifecycle()
-        Text(if (fix != null) "◎ Moi" else if (posOn) "◎ position…" else "◎ Ma position",
+        Text(if (fix != null) L("◎ Moi") else if (posOn) "◎ position…" else L("◎ Ma position"),
             color = if (fix != null) Pal.acc else Dim, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 52.dp)
                 .clip(RoundedCornerShape(8.dp)).background(Panel)
@@ -501,16 +501,16 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
 
         if (ui.stations.isEmpty() && ui.spots.isEmpty() && relaisMode == 0)
             Text(
-                "Aucune station pour l'instant : les trames à position entendues " +
-                    "par le poste arrivent ici quand la liaison est établie, et les " +
-                    "locators FT8 de son écran HF.",
+                L("Aucune station pour l'instant : les trames à position entendues ") +
+                    L("par le poste arrivent ici quand la liaison est établie, et les ") +
+                    L("locators FT8 de son écran HF."),
                 color = Pal.txt, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(start = 16.dp, end = 16.dp, top = 98.dp)
                     .clip(RoundedCornerShape(8.dp)).background(Panel).padding(10.dp))
 
         // les stations FT8 se montrent ou se cachent
         if (ui.spots.isNotEmpty())
-            Text(if (showFt8) "◆ FT8 ${ui.spots.size}" else "◇ FT8 masqué",
+            Text(if (showFt8) "◆ FT8 ${ui.spots.size}" else L("◇ FT8 masqué"),
                 color = if (showFt8) Pal.warn else Dim, fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)
@@ -530,7 +530,7 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp)
                     .clip(RoundedCornerShape(10.dp)).background(Panel)
                     .clickable { selectedRelais = null }.padding(12.dp)) {
-                Text(r.call + (c?.let { "   canal ${it.pos + 1} du poste" } ?: ""), color = Pal.txt,
+                Text(r.call + (c?.let { L("   canal {} du poste", it.pos + 1) } ?: ""), color = Pal.txt,
                     fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 val rx = c?.rxHz ?: r.rxHz; val tx = c?.txHz ?: r.txHz
                 val tone = c?.let { ch -> ch.txTone.takeIf { it >= 0 }?.let {
@@ -546,8 +546,8 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
                 // la distance depuis notre position, bien visible
                 Text(fix?.let { p ->
                         val (km, az) = fr.f4dvk.rd55sstv.relais.Relais.distance(p.lat, p.lon, r.lat, r.lon)
-                        "À %.1f km de vous, azimut %d°".format(km, az)
-                    } ?: "Distance : activez « Ma position ».",
+                        L("À %.1f km de vous, azimut %d°").format(km, az)
+                    } ?: L("Distance : activez « Ma position »."),
                     color = if (fix != null) Pal.warn else Dim, fontSize = 15.sp,
                     fontWeight = FontWeight.Bold)
             }
@@ -573,7 +573,7 @@ private fun Ft8Fiche(f: Ft8Spot, modifier: Modifier = Modifier, onClose: () -> U
             color = Color(ft8Color(f.snr)), fontSize = 13.sp)
         Text(f.text, color = Pal.txt, fontSize = 14.sp,
             fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-        Text("Placée au centre du carré ${f.grid} (1° de latitude sur 2° de longitude).",
+        Text(L("Placée au centre du carré {} (1° de latitude sur 2° de longitude).", f.grid),
             color = Dim, fontSize = 12.sp)
     }
 }
@@ -602,29 +602,29 @@ fun StationFiche(s: Station, modifier: Modifier = Modifier,
         val fmt = SimpleDateFormat("HH:mm:ss", Locale.FRANCE)
         Text(
             if (s.hasPos)
-                "%.5f  %.5f   %s · %d trame(s)".format(s.lat, s.lon, fmt.format(Date(s.at)), s.frames)
+                L("%.5f  %.5f   %s · %d trame(s)").format(s.lat, s.lon, fmt.format(Date(s.at)), s.frames)
             else
-                "entendue, sans position   %s · %d trame(s)".format(fmt.format(Date(s.at)), s.frames),
+                L("entendue, sans position   %s · %d trame(s)").format(fmt.format(Date(s.at)), s.frames),
             color = Dim, fontSize = 12.sp)
-        Text(if (s.via.isBlank()) "reçue en direct" else "via ${s.via}",
+        Text(if (s.via.isBlank()) L("reçue en direct") else "via ${s.via}",
             color = Pal.warn, fontSize = 13.sp)
         if (s.distM != null && s.brg != null)
-            Text("à %.1f km du poste, cap %03d°".format(s.distM / 1000.0, s.brg),
+            Text(L("à %.1f km du poste, cap %03d°").format(s.distM / 1000.0, s.brg),
                 color = Pal.ok, fontSize = 13.sp)
         if (s.course >= 0 || s.alt != null)
             Text(listOfNotNull(
-                if (s.course >= 0) "route %03d° à %d km/h".format(s.course, s.speed) else null,
+                if (s.course >= 0) L("route %03d° à %d km/h").format(s.course, s.speed) else null,
                 s.alt?.let { "alt $it m" }).joinToString("  ·  "),
                 color = Pal.warn, fontSize = 13.sp)
         if (s.text.isNotBlank())
-            Text((if (s.isWeather()) "météo : " else "") + s.text,
+            Text((if (s.isWeather()) L("météo : ") else "") + s.text,
                 color = if (s.isWeather()) Pal.acc else Pal.txt, fontSize = 14.sp)
         if (s.telemetry.isNotBlank())
-            Text("télémétrie : " + s.telemetry,
+            Text(L("télémétrie : ") + s.telemetry,
                 color = Pal.mag, fontSize = 13.sp)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(onClick = onClose, modifier = Modifier.weight(1f)) {
-                Text("Fermer")
+                Text(L("Fermer"))
             }
             Button(onClick = onMessage, modifier = Modifier.weight(1f)) {
                 Text("Message")
@@ -651,8 +651,8 @@ fun StationsScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         if (stations.isEmpty())
             Text(
-                "Aucune station pour l'instant : les trames à position entendues " +
-                    "par le poste arrivent ici quand la liaison est établie.",
+                L("Aucune station pour l'instant : les trames à position entendues ") +
+                    L("par le poste arrivent ici quand la liaison est établie."),
                 color = Pal.txt, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(16.dp)
                     .clip(RoundedCornerShape(8.dp)).background(Panel).padding(10.dp))
@@ -680,7 +680,7 @@ fun TrafficScreen(model: MainViewModel) {
     val ui by model.messages.state.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {
         if (ui.traffic.isEmpty())
-            Text("Rien entendu pour l'instant : le trafic APRS reçu par le poste s'affiche ici.",
+            Text(L("Rien entendu pour l'instant : le trafic APRS reçu par le poste s'affiche ici."),
                 color = Pal.txt, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(16.dp)
                     .clip(RoundedCornerShape(8.dp)).background(Panel).padding(10.dp))
@@ -714,7 +714,7 @@ fun LogScreen(model: MainViewModel) {
     val ui by model.messages.state.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize()) {
         if (ui.log.isEmpty())
-            Text("Journal vide : connecte le poste pour voir le trafic.",
+            Text(L("Journal vide : connecte le poste pour voir le trafic."),
                 color = Pal.txt, fontSize = 13.sp,
                 modifier = Modifier.align(Alignment.TopCenter).padding(16.dp)
                     .clip(RoundedCornerShape(8.dp)).background(Panel).padding(10.dp))
@@ -723,7 +723,7 @@ fun LogScreen(model: MainViewModel) {
                 items(ui.log) { line ->
                     Text(line,
                         color = when {
-                            line.contains("coupée") || line.contains("refus") -> Pal.bad
+                            line.contains("coupée") || line.contains("link down") || line.contains("refus") -> Pal.bad
                             line.contains("→ ACK") -> Pal.dim
                             line.contains("STATION") -> Pal.ok
                             line.contains("MSG") -> Pal.prim
@@ -756,7 +756,7 @@ private fun StationRow(ctx: Context, s: Station, onClick: () -> Unit) {
             Text(s.src, color = Blue, fontWeight = FontWeight.Bold, fontSize = 16.sp)
             val sub = buildList {
                 if (s.distM != null) add("%.1f km".format(s.distM / 1000.0))
-                else if (!s.hasPos) add("sans position")
+                else if (!s.hasPos) add(L("sans position"))
                 if (s.text.isNotBlank()) add(s.text)
             }.joinToString("  ·  ")
             if (sub.isNotBlank())

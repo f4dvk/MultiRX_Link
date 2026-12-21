@@ -76,6 +76,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         sharedPhoto(intent)?.let(model::open)
         Theme.load(this)
+        Lang.load(this)
+        intent?.getStringExtra("lang")?.let { Lang.set(this, it == "en") }
         (intent?.getIntExtra("theme", -1) ?: -1).let { if (it >= 0) Theme.set(this, it) }
         // capture d'écran sans poste : adb shell am start ... --ez demo true
         if (intent?.getBooleanExtra("demo", false) == true)
@@ -117,10 +119,10 @@ private val TabOrder: Comparator<Pair<Int, String>> =
     compareBy(java.text.Collator.getInstance(java.util.Locale.FRENCH)) { it.second }
 
 /** Les volets : numéro (celui de `tab`), titre. */
-private val AllTabs = listOf(
-    9 to "Écran", 10 to "Canaux", 13 to "Relais", 11 to "Satellites", 12 to "HF", 0 to "Photo",
-    8 to "RX SSTV", 1 to "Messages", 2 to "ADRASEC", 3 to "Carte", 4 to "Stations", 5 to "Trafic",
-    7 to "Décodage", 14 to "Position", 6 to "Journal")
+private val AllTabs get() = listOf(
+    9 to L("Écran"), 10 to L("Canaux"), 13 to L("Relais"), 11 to "Satellites", 12 to "HF", 0 to "Photo",
+    8 to "RX SSTV", 1 to "Messages", 2 to "ADRASEC", 3 to L("Carte"), 4 to "Stations", 5 to L("Trafic"),
+    7 to L("Décodage"), 14 to "Position", 6 to L("Journal"))
 
 /** Les volets des fonctions que seuls les postes à écran reporté ont
  *  (satellites, récepteur HF). */
@@ -184,13 +186,13 @@ private fun Tabs(model: MainViewModel, first: Int = -1) {
                                 fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                                 fontWeight = if (l.color == 1) FontWeight.Bold else FontWeight.Normal)
                         }
-                        if (e.hasGeo) Text("à %.1f km, cap %d°".format(e.distM / 1000.0, e.brg),
+                        if (e.hasGeo) Text(L("à %.1f km, cap %d°").format(e.distM / 1000.0, e.brg),
                             color = Pal.acc, fontSize = 12.sp)
                     }
                 },
-                confirmButton = { OutlinedButton(onClick = { model.messages.dismissPopup() }) { Text("Fermer") } },
+                confirmButton = { OutlinedButton(onClick = { model.messages.dismissPopup() }) { Text(L("Fermer")) } },
                 dismissButton = { OutlinedButton(onClick = { model.messages.dismissPopup(); tab = 7 }) {
-                    Text("Décodage") } })
+                    Text(L("Décodage")) } })
         }
     }
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
@@ -251,11 +253,11 @@ private fun Tabs(model: MainViewModel, first: Int = -1) {
             }
             Box {
             androidx.compose.material3.DropdownMenu(expanded = pickRadio, onDismissRequest = { pickRadio = false }) {
-                Text("Quel poste connecter ?", color = Pal.dim, fontSize = 12.sp,
+                Text(L("Quel poste connecter ?"), color = Pal.dim, fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                 fr.f4dvk.rd55sstv.link.RadioChoice.entries.forEach { c ->
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text((if (c == choice) "✓ " else "    ") + c.label, fontSize = 16.sp,
+                        text = { Text((if (c == choice) "✓ " else "    ") + L(c.label), fontSize = 16.sp,
                             color = if (c == choice) Orange else Pal.txt) },
                         onClick = {
                             pickRadio = false
@@ -272,7 +274,7 @@ private fun Tabs(model: MainViewModel, first: Int = -1) {
                  * (« walkie-talkie »), leur adresse les sépare. */
                 if (radios.isNotEmpty()) {
                     androidx.compose.material3.HorizontalDivider(color = Pal.line)
-                    Text("Postes déjà connectés", color = Pal.dim, fontSize = 12.sp,
+                    Text(L("Postes déjà connectés"), color = Pal.dim, fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                     radios.forEach { r ->
                         val on = r.address == pinnedAddr
@@ -309,7 +311,7 @@ private fun Tabs(model: MainViewModel, first: Int = -1) {
                 val fresh = linkUi.seenRadios.filter { (a, _) -> radios.none { it.address == a } }
                 if (fresh.isNotEmpty()) {
                     androidx.compose.material3.HorizontalDivider(color = Pal.line)
-                    Text("Postes vus, encore inconnus", color = Pal.dim, fontSize = 12.sp,
+                    Text(L("Postes vus, encore inconnus"), color = Pal.dim, fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
                     fresh.forEach { (addr, nm) ->
                         androidx.compose.material3.DropdownMenuItem(
@@ -317,7 +319,7 @@ private fun Tabs(model: MainViewModel, first: Int = -1) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text("    " + (if (addr == pinnedAddr) "✓ " else "") +
-                                             nm.ifEmpty { "poste" }, fontSize = 16.sp,
+                                             nm.ifEmpty { L("poste") }, fontSize = 16.sp,
                                             color = if (addr == pinnedAddr) Orange else Pal.txt,
                                             maxLines = 1)
                                         Text("    " + addr.takeLast(5), fontSize = 11.sp,
@@ -361,9 +363,9 @@ private fun Tabs(model: MainViewModel, first: Int = -1) {
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
             ) {
                 Text(when {
-                    connected -> "Connecté"
-                    busyLink -> "Liaison…"
-                    else -> "Connexion"
+                    connected -> L("Connecté")
+                    busyLink -> L("Liaison…")
+                    else -> L("Connexion")
                 }, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
             }
             }
@@ -404,9 +406,9 @@ private fun Tabs(model: MainViewModel, first: Int = -1) {
         androidx.compose.material3.NavigationBar(containerColor = Pal.card2, tonalElevation = 0.dp) {
             val I = androidx.compose.material.icons.Icons.Filled
             val items = listOf(
-                Triple(9, "Poste", I.SettingsRemote), Triple(3, "Carte", I.Map),
-                Triple(1, "Messages", I.Email), Triple(7, "Décodage", I.GraphicEq),
-                Triple(PlusTab, "Plus", I.Apps))
+                Triple(9, L("Poste"), I.SettingsRemote), Triple(3, L("Carte"), I.Map),
+                Triple(1, "Messages", I.Email), Triple(7, L("Décodage"), I.GraphicEq),
+                Triple(PlusTab, L("Plus"), I.Apps))
             val onBar = items.any { it.first == tab }
             items.forEach { (id, label, icon) ->
                 NavigationBarItem(
@@ -426,12 +428,12 @@ private fun Tabs(model: MainViewModel, first: Int = -1) {
 private const val PlusTab = 100
 private const val SettingsTab = 101
 /** Les volets de la barre du bas (le reste est rangé sous « Plus »). */
-private val BarTabs = listOf(9 to "Poste", 3 to "Carte", 1 to "Messages", 7 to "Décodage")
+private val BarTabs get() = listOf(9 to L("Poste"), 3 to L("Carte"), 1 to "Messages", 7 to L("Décodage"))
 
 private fun tabTitle(tab: Int): String = when (tab) {
-    PlusTab -> "Plus"
-    SettingsTab -> "Paramètres"
-    9 -> "Poste"
+    PlusTab -> L("Plus")
+    SettingsTab -> L("Paramètres")
+    9 -> L("Poste")
     else -> AllTabs.firstOrNull { it.first == tab }?.second ?: ""
 }
 
@@ -440,13 +442,13 @@ private fun tabTitle(tab: Int): String = when (tab) {
 private fun PlusScreen(shown: List<Pair<Int, String>>, tab: Int, open: (Int) -> Unit) {
     val I = androidx.compose.material.icons.Icons.Filled
     val groups = listOf(
-        "Poste" to listOf(Triple(10, "Canaux", I.FormatListNumbered), Triple(13, "Relais", I.CellTower),
+        L("Poste") to listOf(Triple(10, L("Canaux"), I.FormatListNumbered), Triple(13, L("Relais"), I.CellTower),
             Triple(11, "Satellites", I.SatelliteAlt), Triple(12, "HF", I.Waves),
             Triple(14, "Position", I.MyLocation)),
-        "Images" to listOf(Triple(0, "Photo SSTV", I.PhotoCamera), Triple(8, "RX SSTV", I.Image)),
-        "APRS et secours" to listOf(Triple(4, "Stations", I.People), Triple(5, "Trafic", I.SwapHoriz),
+        "Images" to listOf(Triple(0, L("Photo SSTV"), I.PhotoCamera), Triple(8, "RX SSTV", I.Image)),
+        L("APRS et secours") to listOf(Triple(4, "Stations", I.People), Triple(5, L("Trafic"), I.SwapHoriz),
             Triple(2, "ADRASEC", I.LocalHospital)),
-        "Appli" to listOf(Triple(6, "Journal", I.Article), Triple(SettingsTab, "Paramètres", I.Settings)))
+        L("Appli") to listOf(Triple(6, L("Journal"), I.Article), Triple(SettingsTab, L("Paramètres"), I.Settings)))
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         groups.forEach { (title, tiles) ->
@@ -480,7 +482,7 @@ private fun SettingsScreen() {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("APPARENCE", color = Pal.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(L("APPARENCE"), color = Pal.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Palettes.forEachIndexed { i, p ->
             val on = i == Theme.index
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Pal.radius.dp)).background(Pal.card)
@@ -494,21 +496,36 @@ private fun SettingsScreen() {
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(p.name, color = Pal.txt, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text(p.about, color = Pal.dim, fontSize = 12.sp)
+                    Text(L(p.name), color = Pal.txt, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(L(p.about), color = Pal.dim, fontSize = 12.sp)
                 }
                 if (on) Text("✓", color = Pal.acc, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text("ANNONCES", color = Pal.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(L("LANGUE"), color = Pal.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(false to "Français", true to "English").forEach { (en, name) ->
+                val on = Lang.en == en
+                Row(Modifier.weight(1f).clip(RoundedCornerShape(Pal.radius.dp)).background(Pal.card)
+                    .border(if (on) 2.dp else 1.dp, if (on) Pal.acc else Pal.line, RoundedCornerShape(Pal.radius.dp))
+                    .clickable { Lang.set(ctx, en) }.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, color = Pal.txt, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f))
+                    if (on) Text("✓", color = Pal.acc, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(L("ANNONCES"), color = Pal.dim, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Pal.radius.dp)).background(Pal.card)
             .border(1.dp, Pal.line, RoundedCornerShape(Pal.radius.dp))
             .clickable { Theme.setPopups(ctx, !Theme.popups) }.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Fenêtre des trames décodées", color = Pal.txt, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Annonce, par-dessus tous les volets, une trame reçue par le décodeur d'un VFO (hors APRS).",
+                Text(L("Fenêtre des trames décodées"), color = Pal.txt, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(L("Annonce, par-dessus tous les volets, une trame reçue par le décodeur d'un VFO (hors APRS)."),
                     color = Pal.dim, fontSize = 12.sp)
             }
             androidx.compose.material3.Switch(checked = Theme.popups,
@@ -556,8 +573,8 @@ private fun Screen(model: MainViewModel) {
         Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Photo SSTV", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Pal.txt)
-        Text("Envoie une photo au poste par Bluetooth, pour son émission SSTV.",
+        Text(L("Photo SSTV"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Pal.txt)
+        Text(L("Envoie une photo au poste par Bluetooth, pour son émission SSTV."),
             color = Pal.sub, fontSize = 14.sp)
 
         // l'image telle qu'elle partira ; deux doigts pour agrandir, un pour deplacer
@@ -573,42 +590,42 @@ private fun Screen(model: MainViewModel) {
             contentAlignment = Alignment.Center,
         ) {
             val img = s.preview
-            if (img != null) Image(img.asImageBitmap(), "Image envoyée au poste",
+            if (img != null) Image(img.asImageBitmap(), L("Image envoyée au poste"),
                 Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-            else Text("Aucune photo", color = Pal.dim)
+            else Text(L("Aucune photo"), color = Pal.dim)
         }
-        if (s.hasPhoto) Text("Déplacez la photo au doigt, pincez pour agrandir.",
+        if (s.hasPhoto) Text(L("Déplacez la photo au doigt, pincez pour agrandir."),
             color = Pal.dim, fontSize = 12.sp)
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
                 onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 enabled = !s.step.busy, modifier = Modifier.weight(1f),
-            ) { Text("Galerie") }
+            ) { Text(L("Galerie")) }
             OutlinedButton(
                 onClick = { runCatching { camera.launch(shot) } },
                 enabled = !s.step.busy, modifier = Modifier.weight(1f),
-            ) { Text("Appareil photo") }
+            ) { Text(L("Appareil photo")) }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("Définition", color = Pal.txt, fontWeight = FontWeight.SemiBold)
+            Text(L("Définition"), color = Pal.txt, fontWeight = FontWeight.SemiBold)
             Definition.entries.forEach { d ->
                 FilterChip(selected = s.definition == d, onClick = { model.setDefinition(d) },
-                    enabled = !s.step.busy, label = { Text(d.label) })
+                    enabled = !s.step.busy, label = { Text(L(d.label)) })
             }
         }
 
         Column {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Qualité ${s.quality}", color = Pal.txt, fontWeight = FontWeight.SemiBold)
+                Text(L("Qualité {}", s.quality), color = Pal.txt, fontWeight = FontWeight.SemiBold)
                 if (s.jpegSize > 0) Text(
-                    "%d Ko · environ %d s".format((s.jpegSize + 512) / 1024, (s.jpegSize / s.rate).coerceAtLeast(1)),
+                    L("%d Ko · environ %d s").format((s.jpegSize + 512) / 1024, (s.jpegSize / s.rate).coerceAtLeast(1)),
                     color = Orange)
             }
             Slider(value = s.quality.toFloat(), onValueChange = { model.setQuality(it.toInt()) },
                 valueRange = 30f..90f, steps = 11, enabled = !s.step.busy)
-            Text("Une qualité plus basse raccourcit le transfert ; le poste accepte 124 Ko au plus.",
+            Text(L("Une qualité plus basse raccourcit le transfert ; le poste accepte 124 Ko au plus."),
                 color = Pal.dim, fontSize = 12.sp)
         }
 
@@ -616,31 +633,31 @@ private fun Screen(model: MainViewModel) {
             is Step.Sending -> {
                 LinearProgressIndicator(progress = { step.done.toFloat() / step.total.coerceAtLeast(1) },
                     modifier = Modifier.fillMaxWidth().height(8.dp))
-                Text("Envoi : %d %%  (%d / %d Ko)".format(step.done * 100L / step.total.coerceAtLeast(1),
+                Text(L("Envoi : %d %%  (%d / %d Ko)").format(step.done * 100L / step.total.coerceAtLeast(1),
                     step.done / 1024, (step.total + 512) / 1024) +
-                    (if (step.rate > 0) "\n%d octets/s · reste %d s".format(step.rate,
+                    (if (step.rate > 0) L("\n%d octets/s · reste %d s").format(step.rate,
                         (step.total - step.done) / step.rate) else ""), color = Pal.txt)
             }
-            Step.Searching -> { LinearProgressIndicator(Modifier.fillMaxWidth().height(8.dp)); Text("Recherche du poste…", color = Pal.txt) }
-            Step.Connecting -> { LinearProgressIndicator(Modifier.fillMaxWidth().height(8.dp)); Text("Connexion au poste…", color = Pal.txt) }
+            Step.Searching -> { LinearProgressIndicator(Modifier.fillMaxWidth().height(8.dp)); Text(L("Recherche du poste…"), color = Pal.txt) }
+            Step.Connecting -> { LinearProgressIndicator(Modifier.fillMaxWidth().height(8.dp)); Text(L("Connexion au poste…"), color = Pal.txt) }
             is Step.Done -> Text(step.message, color = Pal.ok, fontWeight = FontWeight.SemiBold)
             is Step.Failed -> Text(step.message, color = Pal.bad, fontWeight = FontWeight.SemiBold)
             Step.Idle -> {}
         }
 
         if (s.step.busy) {
-            OutlinedButton(onClick = model::cancel, modifier = Modifier.fillMaxWidth()) { Text("Annuler") }
+            OutlinedButton(onClick = model::cancel, modifier = Modifier.fillMaxWidth()) { Text(L("Annuler")) }
         } else {
             Button(onClick = { ask.launch(wanted) }, enabled = s.jpegSize > 0,
                 colors = ButtonDefaults.buttonColors(containerColor = Blue),
                 modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text("Envoyer au poste", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(L("Envoyer au poste"), fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
         }
 
         Spacer(Modifier.height(4.dp))
-        Text("Sur le poste : Service → BT → ON (le Bluetooth reste allumé tant qu'il est sur ON). " +
-            "L'image se voit ensuite avec View et s'émet avec Send.",
+        Text(L("Sur le poste : Service → BT → ON (le Bluetooth reste allumé tant qu'il est sur ON). ") +
+            L("L'image se voit ensuite avec View et s'émet avec Send."),
             color = Pal.dim, fontSize = 12.sp, textAlign = TextAlign.Start)
     }
 }

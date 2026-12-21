@@ -1,5 +1,7 @@
 package fr.f4dvk.rd55sstv.link
 
+import fr.f4dvk.rd55sstv.L
+
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationChannel
@@ -47,12 +49,13 @@ class LinkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        fr.f4dvk.rd55sstv.Lang.load(this)
         Link.init(application)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
-            NotificationChannel("liaison", "Liaison avec le poste",
+            NotificationChannel("liaison", L("Liaison avec le poste"),
                 NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Liaison Bluetooth permanente avec le poste"
+                description = L("Liaison Bluetooth permanente avec le poste")
             })
         // écran éteint, la position du téléphone ne continue d'être lue que si
         // le service en a le type, qu'Android refuse sans l'autorisation
@@ -60,12 +63,12 @@ class LinkService : Service() {
             var type = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
             if (fr.f4dvk.rd55sstv.PhonePosition.allowed(this) && fr.f4dvk.rd55sstv.PhonePosition.on.value)
                 type = type or android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            runCatching { startForeground(1, note("liaison avec le poste…"), type) }
+            runCatching { startForeground(1, note(L("liaison avec le poste…")), type) }
                 .onFailure {
-                    startForeground(1, note("liaison avec le poste…"),
+                    startForeground(1, note(L("liaison avec le poste…")),
                         android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
                 }
-        } else startForeground(1, note("liaison avec le poste…"))
+        } else startForeground(1, note(L("liaison avec le poste…")))
 
         // la notification suit l'état de la liaison (pas chaque POLL : seul
         // un texte différent la refait)
@@ -73,11 +76,11 @@ class LinkService : Service() {
         watch = scope.launch {
             Link.session.state.map { s ->
                 when (s.link) {
-                    LinkState.Connected -> if (s.status.at != 0L) "connecté au ${s.status.modelName}"
-                                           else "connecté au poste"
-                    LinkState.Searching -> "recherche du poste…"
-                    is LinkState.Lost -> "liaison perdue, nouvel essai…"
-                    LinkState.Off -> "liaison coupée"
+                    LinkState.Connected -> if (s.status.at != 0L) L("connecté au {}", s.status.modelName)
+                                           else L("connecté au poste")
+                    LinkState.Searching -> L("recherche du poste…")
+                    is LinkState.Lost -> L("liaison perdue, nouvel essai…")
+                    LinkState.Off -> L("liaison coupée")
                 }
             }.distinctUntilChanged().collectLatest { text ->
                 runCatching { nm.notify(1, note(text)) }

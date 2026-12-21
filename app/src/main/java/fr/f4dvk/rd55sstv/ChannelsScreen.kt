@@ -61,7 +61,7 @@ private fun mhz(hz: Long): String {
     val s = "%d.%06d".format(hz / 1_000_000, hz % 1_000_000)
     return s.trimEnd('0').let { if (it.substringAfter('.').length < 3) it.padEnd(it.indexOf('.') + 4, '0') else it }
 }
-private fun tone(i: Int): String = if (i < 0) "aucun" else "%.1f".format(MemChannel.CTCSS[i] / 10.0)
+private fun tone(i: Int): String = if (i < 0) L("aucun") else "%.1f".format(MemChannel.CTCSS[i] / 10.0)
 private fun modeName(c: MemChannel): String =
     (if (c.am) "AM" else if (c.discri) "DISC" else "FM") + (if (c.wide) " 25K" else " 12.5K")
 
@@ -98,26 +98,26 @@ fun ChannelsScreen(model: MainViewModel) {
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(when {
-                !connected -> "Liaison coupée"
-                list.count < 0 -> if (list.loading) "Lecture…" else "Canaux non lus"
-                else -> "${list.count} canal(aux) sur ${list.max - 1}" + if (list.loading) "  · lecture…" else ""
+                !connected -> L("Liaison coupée")
+                list.count < 0 -> if (list.loading) L("Lecture…") else L("Canaux non lus")
+                else -> L("{} canal(aux) sur {}", list.count, list.max - 1) + if (list.loading) L("  · lecture…") else ""
             }, color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            OutlinedButton(onClick = { model.messages.refreshChannels() }, enabled = connected) { Text("Actualiser") }
+            OutlinedButton(onClick = { model.messages.refreshChannels() }, enabled = connected) { Text(L("Actualiser")) }
             Button(onClick = { edit = MemChannel(rxHz = ui.status.freqHz.takeIf { it > 0 } ?: 145_500_000,
                                                  txHz = ui.status.freqHz.takeIf { it > 0 } ?: 145_500_000) },
                 enabled = connected && list.count in 0 until (list.max - 1),
-                colors = ButtonDefaults.buttonColors(containerColor = ChBlue)) { Text("Ajouter") }
+                colors = ButtonDefaults.buttonColors(containerColor = ChBlue)) { Text(L("Ajouter")) }
         }
         if (list.note.isNotEmpty()) Text(list.note, color = ChRed, fontSize = 12.sp)
         if (connected && list.count < 0 && !list.loading)
-            Text("Ce poste ne répond pas à la demande de liste : son firmware ne gère pas encore les canaux par la liaison.",
+            Text(L("Ce poste ne répond pas à la demande de liste : son firmware ne gère pas encore les canaux par la liaison."),
                 color = ChDim, fontSize = 12.sp)
         Spacer(Modifier.height(6.dp))
         val rows = list.items.values.sortedBy { it.pos }
         if (rows.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(if (connected) (if (list.loading) "Lecture des canaux…" else "Aucun canal.")
-                     else "Connectez la liaison (bouton en haut).", color = ChDim, fontSize = 14.sp)
+                Text(if (connected) (if (list.loading) L("Lecture des canaux…") else L("Aucun canal."))
+                     else L("Connectez la liaison (bouton en haut)."), color = ChDim, fontSize = 14.sp)
             }
         } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(rows, key = { it.pos }) { c ->
@@ -127,7 +127,7 @@ fun ChannelsScreen(model: MainViewModel) {
                     Text("%d".format(c.pos + 1), color = if (c.isAprs) ChAmber else ChDim, fontSize = 15.sp,
                         fontFamily = FontFamily.Monospace, modifier = Modifier.width(40.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(c.name.ifEmpty { "(sans nom)" }, color = Pal.txt, fontSize = 15.sp,
+                        Text(c.name.ifEmpty { L("(sans nom)") }, color = Pal.txt, fontSize = 15.sp,
                             fontWeight = FontWeight.Bold, maxLines = 1)
                         val off = c.txHz - c.rxHz
                         Text(buildString {
@@ -136,7 +136,7 @@ fun ChannelsScreen(model: MainViewModel) {
                             if (c.rxTone >= 0 || c.txTone >= 0) append("  CTCSS ${tone(c.txTone)}/${tone(c.rxTone)}")
                             if (c.rxDcs != 0 || c.txDcs != 0) append("  DCS")
                             append("  ${when { c.powerMw >= 4000 -> "H"; c.powerMw >= 2000 -> "M"; else -> "L" }}")
-                            if (c.rxOnly) append("  RX seul")
+                            if (c.rxOnly) append(L("  RX seul"))
                             if (c.scan) append("  SCAN")
                             grids[c.pos]?.let { append("  $it") }
                         }, color = ChDim, fontSize = 12.sp, maxLines = 1)
@@ -198,12 +198,12 @@ private fun TonePicker(label: String, value: Int, onPick: (Int) -> Unit) {
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { open = true }
                 .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
-            Text(if (value < 0) "aucune" else "${tone(value)} Hz",
+            Text(if (value < 0) L("aucune") else "${tone(value)} Hz",
                 color = if (value < 0) ChDim else ChAmber, fontSize = 15.sp, fontFamily = FontFamily.Monospace)
             Text("  ▾", color = ChDim, fontSize = 14.sp)
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            DropdownMenuItem(text = { Text("aucune") }, onClick = { open = false; onPick(-1) })
+            DropdownMenuItem(text = { Text(L("aucune")) }, onClick = { open = false; onPick(-1) })
             MemChannel.CTCSS.indices.forEach { i ->
                 DropdownMenuItem(text = { Text("${tone(i)} Hz") }, onClick = { open = false; onPick(i) })
             }
@@ -218,7 +218,7 @@ private fun TonePicker(label: String, value: Int, onPick: (Int) -> Unit) {
  */
 @Composable
 internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemChannel) -> Unit,
-                           onDelete: () -> Unit, title: String? = null, saveLabel: String = "Enregistrer",
+                           onDelete: () -> Unit, title: String? = null, saveLabel: String = L("Enregistrer"),
                            onReset: (() -> Unit)? = null) {
     val isNew = c0.pos == MemChannel.NEW
     var name by remember { mutableStateOf(c0.name) }
@@ -249,15 +249,15 @@ internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemCh
         Column(Modifier.fillMaxWidth(0.94f).clip(RoundedCornerShape(18.dp)).background(ChPanel)) {
             // en-tête : ce que sera le canal, d'un coup d'œil
             Column(Modifier.fillMaxWidth().background(ChCard).padding(horizontal = 18.dp, vertical = 14.dp)) {
-                Text(title ?: when { isNew -> "Nouveau canal"; c0.isAprs -> "Canal APRS (200)"
-                                     else -> "Canal ${c0.pos + 1}" }, color = ChDim, fontSize = 13.sp)
+                Text(title ?: when { isNew -> L("Nouveau canal"); c0.isAprs -> L("Canal APRS (200)")
+                                     else -> L("Canal {}", c0.pos + 1) }, color = ChDim, fontSize = 13.sp)
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(if (rxHz != null) mhz(rxHz) else "—", color = Pal.txt, fontSize = 30.sp,
                         fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     Text(" MHz", color = ChDim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 5.dp))
                     Spacer(Modifier.weight(1f))
                     Text(when {
-                        rxOnly -> "RX seul"
+                        rxOnly -> L("RX seul")
                         !ok -> ""
                         shift == 0L -> "simplex"
                         else -> "%+.3f".format(java.util.Locale.US, shift / 1e6)
@@ -270,9 +270,9 @@ internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemCh
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (!c0.isAprs) OutlinedTextField(value = name,
                     onValueChange = { v -> name = v.filter { it.code in 32..126 }.take(16) },
-                    label = { Text("Nom (16 caractères)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    label = { Text(L("Nom (16 caractères)")) }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
-                Section("Fréquences") {
+                Section(L("Fréquences")) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = rx, onValueChange = { v ->
                                 // l'émission suit la réception : le décalage est gardé
@@ -281,19 +281,19 @@ internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemCh
                                 else if (tx == rx) tx = v
                                 rx = v
                             },
-                            label = { Text("Réception") }, singleLine = true, isError = rxHz == null,
+                            label = { Text(L("Réception")) }, singleLine = true, isError = rxHz == null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f))
                         OutlinedTextField(value = tx, onValueChange = { tx = it },
-                            label = { Text("Émission") }, singleLine = true, isError = txHz == null,
+                            label = { Text(L("Émission")) }, singleLine = true, isError = txHz == null,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f))
                     }
                     // les décalages usuels, d'un appui : tous visibles, sur deux rangées
                     listOf(
-                        listOf(0L to "simplex", -600_000L to "−0,6", 600_000L to "+0,6", -7_600_000L to "−7,6"),
-                        listOf(-1_600_000L to "−1,6", 1_600_000L to "+1,6", 9_400_000L to "+9,4",
-                               -9_400_000L to "−9,4")).forEach { line ->
+                        listOf(0L to "simplex", -600_000L to L("−0,6"), 600_000L to L("+0,6"), -7_600_000L to L("−7,6")),
+                        listOf(-1_600_000L to L("−1,6"), 1_600_000L to L("+1,6"), 9_400_000L to L("+9,4"),
+                               -9_400_000L to L("−9,4"))).forEach { line ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             line.forEach { (d, t) ->
                                 val on = ok && shift == d
@@ -311,51 +311,51 @@ internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemCh
 
                 Section("Modulation") {
                     Choice(listOf("FM", "DISC", "AM"), mod) { mod = it }
-                    Choice(listOf("Étroit 12,5 kHz", "Large 25 kHz"), if (wide) 1 else 0) { wide = it == 1 }
+                    Choice(listOf(L("Étroit 12,5 kHz"), L("Large 25 kHz")), if (wide) 1 else 0) { wide = it == 1 }
                 }
 
-                Section("Émission") {
-                    Choice(listOf("Basse", "Moyenne", "Haute"), pwr) { pwr = it }
+                Section(L("Émission")) {
+                    Choice(listOf(L("Basse"), L("Moyenne"), L("Haute")), pwr) { pwr = it }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Réception seule", color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(L("Réception seule"), color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         androidx.compose.material3.Switch(checked = rxOnly, onCheckedChange = { rxOnly = it })
                     }
                     if (!c0.isAprs) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Dans la liste de scan", color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        Text(L("Dans la liste de scan"), color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         androidx.compose.material3.Switch(checked = scan, onCheckedChange = { scan = it })
                     }
                 }
 
-                Section("Tonalités CTCSS") {
-                    TonePicker("À l'émission (ouvre le relais)", txTone) { txTone = it }
-                    TonePicker("À la réception (silencieux)", rxTone) { rxTone = it }
+                Section(L("Tonalités CTCSS")) {
+                    TonePicker(L("À l'émission (ouvre le relais)"), txTone) { txTone = it }
+                    TonePicker(L("À la réception (silencieux)"), rxTone) { rxTone = it }
                     if (c0.rxDcs != 0 || c0.txDcs != 0)
-                        Text("Ce canal a un code DCS : il est conservé tel quel.", color = ChDim, fontSize = 12.sp)
+                        Text(L("Ce canal a un code DCS : il est conservé tel quel."), color = ChDim, fontSize = 12.sp)
                 }
 
-                if (!c0.isAprs) Section("Position de la station") {
+                if (!c0.isAprs) Section(L("Position de la station")) {
                     OutlinedTextField(value = grid,
                         onValueChange = { v -> grid = v.filter { it.isLetterOrDigit() }.take(6).uppercase() },
-                        label = { Text("Locator (JN18EU), vide = aucun") }, singleLine = true, isError = !gridOk,
+                        label = { Text(L("Locator (JN18EU), vide = aucun")) }, singleLine = true, isError = !gridOk,
                         modifier = Modifier.fillMaxWidth())
-                    Text("Gardé dans le poste avec le canal : il place le relais sur la carte.",
+                    Text(L("Gardé dans le poste avec le canal : il place le relais sur la carte."),
                         color = ChDim, fontSize = 12.sp)
                 }
 
                 if (onReset != null)
                     OutlinedButton(onClick = onReset, modifier = Modifier.fillMaxWidth()) {
-                        Text("Revenir aux données de la liste")
+                        Text(L("Revenir aux données de la liste"))
                     }
                 if (!isNew && !c0.isAprs)
                     OutlinedButton(onClick = { if (sure) onDelete() else sure = true },
                         modifier = Modifier.fillMaxWidth()) {
-                        Text(if (sure) "Confirmer la suppression" else "Supprimer ce canal", color = ChRed)
+                        Text(if (sure) L("Confirmer la suppression") else L("Supprimer ce canal"), color = ChRed)
                     }
             }
             // pied : toujours visible, hors du défilement
             Row(Modifier.fillMaxWidth().background(ChCard).padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Annuler") }
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(L("Annuler")) }
                 Button(enabled = ok, modifier = Modifier.weight(1.4f),
                     colors = ButtonDefaults.buttonColors(containerColor = ChBlue), onClick = {
                         onSave(c0.copy(name = if (c0.isAprs) c0.name else name.trim(), rxHz = rxHz!!, txHz = txHz!!,

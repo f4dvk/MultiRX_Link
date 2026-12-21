@@ -1,5 +1,7 @@
 package fr.f4dvk.rd55sstv.link
 
+import fr.f4dvk.rd55sstv.L
+
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -34,7 +36,7 @@ class AudioBridge {
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setBufferSizeInBytes(size).setTransferMode(AudioTrack.MODE_STREAM).build()
-        }.getOrNull() ?: return "Sortie son du téléphone indisponible."
+        }.getOrNull() ?: return L("Sortie son du téléphone indisponible.")
         runCatching { t.play() }
         track = t
         running = true

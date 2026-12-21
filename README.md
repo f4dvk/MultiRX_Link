@@ -17,6 +17,17 @@ propres aux postes à écran reporté (Satellites, HF) restent cachées
 ailleurs, la tuile d'alternat et de son par le téléphone n'apparaît que
 sur le poste qui la gère, le nombre de VFO suit le modèle.
 
+## Deux langues
+
+L'appli est en français et en anglais (Paramètres → Langue). Sans choix
+enregistré, elle suit le téléphone : français s'il est en français, anglais
+sinon. Le français est le texte source, écrit dans le code ; l'anglais est
+le dictionnaire `En.kt`, rangé par texte français. Tout texte montré passe
+par `L("…")` (`I18n.kt`), les parties variables notées `{}` :
+`L("Canal {}", n)`. Un texte ajouté sans traduction fait échouer l'essai
+`I18nTest`. Les textes que le poste écrit lui-même sur son écran satellites
+arrivent en français : `radioText()` traduit ceux que l'appli connaît.
+
 ## Ce que l'appli fait
 
 - **Liaison** : module « WX_UART2BLE » du RD-55 ou module « walkie-talkie »

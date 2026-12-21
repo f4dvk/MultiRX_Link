@@ -85,19 +85,19 @@ private fun SsbCard(model: MainViewModel, connected: Boolean, ssb: Int) {
     Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
         .background(Pal.card).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Récepteur HF : patch SSB", color = Pal.txt, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(L("Récepteur HF : patch SSB"), color = Pal.txt, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         val (txt, col) = when (ssb) {
-            1 -> "Installé dans le poste : l'USB et la LSB marchent, les mises à jour du firmware le gardent." to ScrGreen
-            2 -> "Dans le firmware seulement : sa copie dans la mémoire du poste a échoué." to ScrAmber
-            0 -> "Absent : pas d'USB ni de LSB (l'AM et la FM marchent sans lui)." to ScrAmber
-            else -> "Le firmware du poste est trop ancien pour l'installer par Bluetooth." to ScrLabel
+            1 -> L("Installé dans le poste : l'USB et la LSB marchent, les mises à jour du firmware le gardent.") to ScrGreen
+            2 -> L("Dans le firmware seulement : sa copie dans la mémoire du poste a échoué.") to ScrAmber
+            0 -> L("Absent : pas d'USB ni de LSB (l'AM et la FM marchent sans lui).") to ScrAmber
+            else -> L("Le firmware du poste est trop ancien pour l'installer par Bluetooth.") to ScrLabel
         }
         Text(txt, color = col, fontSize = 13.sp)
         when (val s = step) {
             is Step.Sending -> {
                 LinearProgressIndicator(progress = { s.done.toFloat() / s.total.coerceAtLeast(1) },
                     modifier = Modifier.fillMaxWidth().height(6.dp))
-                Text("Envoi : %d %%".format(s.done * 100L / s.total.coerceAtLeast(1)),
+                Text(L("Envoi : %d %%").format(s.done * 100L / s.total.coerceAtLeast(1)),
                     color = Pal.txt, fontSize = 13.sp)
             }
             Step.Searching, Step.Connecting -> LinearProgressIndicator(Modifier.fillMaxWidth().height(6.dp))
@@ -106,16 +106,16 @@ private fun SsbCard(model: MainViewModel, connected: Boolean, ssb: Int) {
             Step.Idle -> {}
         }
         if (step.busy) {
-            OutlinedButton(onClick = model::cancelSsb, modifier = Modifier.fillMaxWidth()) { Text("Annuler") }
+            OutlinedButton(onClick = model::cancelSsb, modifier = Modifier.fillMaxWidth()) { Text(L("Annuler")) }
         } else {
             Button(onClick = { model.dismissSsb(); pick.launch(arrayOf("*/*")) },
                 enabled = connected && ssb in 0..2, modifier = Modifier.fillMaxWidth()) {
-                Text(if (ssb == 1) "Réinstaller depuis le firmware d'origine…" else "Installer depuis le firmware d'origine…")
+                Text(if (ssb == 1) L("Réinstaller depuis le firmware d'origine…") else L("Installer depuis le firmware d'origine…"))
             }
         }
-        Text("Choisissez le fichier de mise à jour Radtel d'origine de votre poste " +
-            "(.binX ou .BTF). " +
-            "Le patch appartient à Silicon Labs : l'appli ne le fournit pas, elle le prend dans votre fichier.",
+        Text(L("Choisissez le fichier de mise à jour Radtel d'origine de votre poste ") +
+            L("(.binX ou .BTF). ") +
+            L("Le patch appartient à Silicon Labs : l'appli ne le fournit pas, elle le prend dans votre fichier."),
             color = ScrLabel, fontSize = 12.sp)
     }
 }
@@ -156,7 +156,7 @@ private fun PttTile(model: MainViewModel, enabled: Boolean) {
     var keyed by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { for (b in voice) { if (model.messages.voice(b)) sent++ else lost++ } }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (!ok) note = "Micro du téléphone refusé : l'émission garde le micro du poste."
+        if (!ok) note = L("Micro du téléphone refusé : l'émission garde le micro du poste.")
     }
     DisposableEffect(Unit) {
         bridge.onVoice = { if (voice.trySend(it).isFailure) lost++ }
@@ -181,10 +181,10 @@ private fun PttTile(model: MainViewModel, enabled: Boolean) {
         if (down) { sent = 0; lost = 0; keyed = true }
         else if (keyed) {
             keyed = false
-            note = if (cut) "Émission coupée d'office après 6 minutes."
-                   else if (!mic) "Micro du téléphone refusé : émission par le micro du poste."
-                   else if (sent + lost > 0) "Voix : $sent blocs envoyés, $lost perdus"
-                   else "Voix : aucun bloc (micro du téléphone muet)"
+            note = if (cut) L("Émission coupée d'office après 6 minutes.")
+                   else if (!mic) L("Micro du téléphone refusé : émission par le micro du poste.")
+                   else if (sent + lost > 0) L("Voix : {} blocs envoyés, {} perdus", sent, lost)
+                   else L("Voix : aucun bloc (micro du téléphone muet)")
         }
         bridge.transmit(down && mic)
         model.messages.ptt(down, audio, mic)
@@ -197,14 +197,14 @@ private fun PttTile(model: MainViewModel, enabled: Boolean) {
             else {
                 note = bridge.start() ?: ""; audio = bridge.running
             }
-        }) { Text(if (audio) "Son : oui" else "Son : non", fontSize = 13.sp) }
+        }) { Text(if (audio) L("Son : oui") else L("Son : non"), fontSize = 13.sp) }
         Box(Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(10.dp))
             .background(if (!enabled) ScrLine else if (down) ScrRed else Pal.badBg)
             .pointerInput(enabled) {
                 // un appui passe en émission, le suivant revient en réception
                 if (enabled) detectTapGestures(onTap = { down = !down })
             }, contentAlignment = Alignment.Center) {
-            Text(if (down) "ÉMISSION — appui : fin" else "PTT", color = Pal.txt, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(if (down) L("ÉMISSION — appui : fin") else "PTT", color = Pal.txt, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
     }
     if (note.isNotEmpty()) Text(note, color = ScrAmber, fontSize = 12.sp)
@@ -363,8 +363,8 @@ fun RadioScreen(model: MainViewModel) {
         Spacer(Modifier.height(10.dp))
         if (inDecoder) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Le poste est en mode ${RadioStatus.kindName(st.kind)}.", color = Pal.txt, fontSize = 13.sp)
-                OutlinedButton(onClick = { scope.launch { model.messages.setMode(0xFF) } }) { Text("Retour FM") }
+                Text(L("Le poste est en mode {}.", RadioStatus.kindName(st.kind)), color = Pal.txt, fontSize = 13.sp)
+                OutlinedButton(onClick = { scope.launch { model.messages.setMode(0xFF) } }) { Text(L("Retour FM")) }
             }
             Spacer(Modifier.height(6.dp))
         }
@@ -373,10 +373,10 @@ fun RadioScreen(model: MainViewModel) {
             Spacer(Modifier.height(8.dp))
         }
         Text(when {
-            !connected -> "Connectez la liaison (bouton en haut)."
-            satOn -> "Écran satellites du poste. Le suivi se commande sur le poste."
-            hasPanel -> "Appui sur un VFO : le mettre en service. Sur sa fréquence : la changer. Sur son mode : le choisir."
-            else -> "Appui sur la fréquence : la changer. Sur le mode : le choisir."
+            !connected -> L("Connectez la liaison (bouton en haut).")
+            satOn -> L("Écran satellites du poste. Le suivi se commande sur le poste.")
+            hasPanel -> L("Appui sur un VFO : le mettre en service. Sur sa fréquence : la changer. Sur son mode : le choisir.")
+            else -> L("Appui sur la fréquence : la changer. Sur le mode : le choisir.")
         }, color = ScrLabel, fontSize = 12.sp)
         // le patch SSB du récepteur HF
         if (st.isMultiRx) {
@@ -397,7 +397,7 @@ fun RadioScreen(model: MainViewModel) {
         AlertDialog(
             onDismissRequest = { mem = false },
             containerColor = Pal.card,
-            title = { Text("VFO ${"ABC"[ui.panel.active.coerceIn(0, 2)]} : VFO ou mémoire", color = Pal.txt, fontSize = 17.sp) },
+            title = { Text(L("VFO {} : VFO ou mémoire", "ABC"[ui.panel.active.coerceIn(0, 2)]), color = Pal.txt, fontSize = 17.sp) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -408,7 +408,7 @@ fun RadioScreen(model: MainViewModel) {
                         Button(onClick = { mem = false; scope.launch { model.messages.chSel(RadioStatus.TO_MEM) } },
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (onMem) Pal.okBg else Pal.prim)) { Text("Mémoire") }
+                                containerColor = if (onMem) Pal.okBg else Pal.prim)) { Text(L("Mémoire")) }
                     }
                     // le balayage des canaux cochés, sur ce VFO (jamais celui de l'APRS)
                     val meVfo = ui.panel.active
@@ -421,17 +421,17 @@ fun RadioScreen(model: MainViewModel) {
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (scanHere) Pal.bad else Pal.acc2)) {
                         Text(when {
-                            scanHere -> "Arrêter le scan"
-                            isAprsVfo -> "Scan : pas sur le VFO de l'APRS"
-                            marked == 0 -> "Scan : aucun canal coché"
-                            else -> "Scan des $marked canaux cochés"
+                            scanHere -> L("Arrêter le scan")
+                            isAprsVfo -> L("Scan : pas sur le VFO de l'APRS")
+                            marked == 0 -> L("Scan : aucun canal coché")
+                            else -> L("Scan des {} canaux cochés", marked)
                         })
                     }
                     val list = ui.channels.items.values.sortedBy { it.pos }
                     Text(when {
-                            list.isNotEmpty() -> "Canaux mémoire"
-                            ui.channels.loading || ui.channels.count != 0 -> "Lecture des canaux du poste…"
-                            else -> "Aucun canal mémoire dans le poste."
+                            list.isNotEmpty() -> L("Canaux mémoire")
+                            ui.channels.loading || ui.channels.count != 0 -> L("Lecture des canaux du poste…")
+                            else -> L("Aucun canal mémoire dans le poste.")
                         }, color = ScrLabel, fontSize = 12.sp)
                     androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 340.dp)) {
                         items(list.size) { i ->
@@ -454,16 +454,16 @@ fun RadioScreen(model: MainViewModel) {
                     }
                 }
             },
-            confirmButton = { OutlinedButton(onClick = { mem = false }) { Text("Fermer") } })
+            confirmButton = { OutlinedButton(onClick = { mem = false }) { Text(L("Fermer")) } })
     }
     if (modes) AlertDialog(
         onDismissRequest = { modes = false },
         containerColor = Pal.card,
-        title = { Text("Mode du poste", color = Pal.txt, fontSize = 17.sp) },
+        title = { Text(L("Mode du poste"), color = Pal.txt, fontSize = 17.sp) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("FM large (25 kHz)" to 0x00, "FM étroite (12,5 kHz)" to 0x10,
-                       "DISC large" to 0x01, "DISC étroit" to 0x11, "AM" to 0x02).forEach { (name, rx) ->
+                listOf(L("FM large (25 kHz)") to 0x00, L("FM étroite (12,5 kHz)") to 0x10,
+                       L("DISC large") to 0x01, L("DISC étroit") to 0x11, "AM" to 0x02).forEach { (name, rx) ->
                     val cur = !inDecoder && st.rxMode != 0xFF && st.rxMode == rx
                     Button(onClick = { modes = false; scope.launch { model.messages.setMode(0xFF, 0, rx) } },
                         modifier = Modifier.fillMaxWidth(),
@@ -474,9 +474,9 @@ fun RadioScreen(model: MainViewModel) {
                 // d'un décodeur se choisit dans le volet Décodage)
                 val vfo = panel.active
                 if (st.vfoDec >= 0 && st.twoVfo && hasPanel && vfo in 0..1) {
-                    Text("Décodeur sur le VFO ${"AB"[vfo]}", color = ScrLabel, fontSize = 12.sp)
+                    Text(L("Décodeur sur le VFO {}", "AB"[vfo]), color = ScrLabel, fontSize = 12.sp)
                     val curIdx = if (st.vfoDecVfo == vfo) st.vfoDecIdx else -1
-                    (listOf("Aucun") + RadioStatus.VFO_DECODERS).chunked(4).forEachIndexed { row, names ->
+                    (listOf(L("Aucun")) + RadioStatus.VFO_DECODERS).chunked(4).forEachIndexed { row, names ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             names.forEachIndexed { j, name ->
                                 val idx = row * 4 + j - 1
@@ -497,14 +497,14 @@ fun RadioScreen(model: MainViewModel) {
                             }
                         }
                     }
-                    Text("Les trames s'affichent ici et dans Décodage. L'écran d'un décodeur : volet Décodage.",
+                    Text(L("Les trames s'affichent ici et dans Décodage. L'écran d'un décodeur : volet Décodage."),
                         color = ScrLabel, fontSize = 11.sp)
                 } else if (st.vfoDec >= 0) {
-                    Text(if (st.twoVfo) "Décodeur sur VFO : VFO A ou B seulement."
-                         else "Décodeur sur un VFO : mettre le poste en deux VFO (Display → 2 VFO). " +
-                              "L'écran d'un décodeur : volet Décodage.",
+                    Text(if (st.twoVfo) L("Décodeur sur VFO : VFO A ou B seulement.")
+                         else L("Décodeur sur un VFO : mettre le poste en deux VFO (Display → 2 VFO). ") +
+                              L("L'écran d'un décodeur : volet Décodage."),
                         color = ScrLabel, fontSize = 12.sp)
-                } else Text("Décodeurs", color = ScrLabel, fontSize = 12.sp)
+                } else Text(L("Décodeurs"), color = ScrLabel, fontSize = 12.sp)
                 if (st.vfoDec < 0) RadioStatus.SWITCHABLE.chunked(4).forEachIndexed { row, names ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         names.forEachIndexed { j, name ->
@@ -520,7 +520,7 @@ fun RadioScreen(model: MainViewModel) {
                 }
             }
         },
-        confirmButton = { OutlinedButton(onClick = { modes = false }) { Text("Fermer") } })
+        confirmButton = { OutlinedButton(onClick = { modes = false }) { Text(L("Fermer")) } })
 }
 
 
@@ -548,7 +548,7 @@ private fun SatPanel(s: fr.f4dvk.rd55sstv.link.SatScr) {
                 modifier = Modifier.weight(1f))
             Text(s.clock, color = ScrLabel, fontSize = 14.sp, fontFamily = FontFamily.Monospace)
         }
-        if (s.status.isNotEmpty()) Text(s.status, color = c565(s.statusColor), fontSize = 13.sp,
+        if (s.status.isNotEmpty()) Text(radioText(s.status), color = c565(s.statusColor), fontSize = 13.sp,
             maxLines = 1, modifier = Modifier.padding(top = 2.dp))
         Spacer(Modifier.height(6.dp))
         if (s.view == 0) {
@@ -560,7 +560,7 @@ private fun SatPanel(s: fr.f4dvk.rd55sstv.link.SatScr) {
                     .padding(horizontal = 6.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(r.name, color = if (on) Pal.txt else ScrLabel, fontSize = 15.sp,
                         fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1.2f))
-                    Text(r.whenTxt, color = c565(r.color), fontSize = 14.sp, fontFamily = FontFamily.Monospace,
+                    Text(radioText(r.whenTxt), color = c565(r.color), fontSize = 14.sp, fontFamily = FontFamily.Monospace,
                         maxLines = 1, modifier = Modifier.weight(1f))
                     Text(r.info, color = ScrLabel, fontSize = 13.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
                 }
@@ -571,6 +571,7 @@ private fun SatPanel(s: fr.f4dvk.rd55sstv.link.SatScr) {
             // la carte du ciel : nord en haut, horizon au bord, zénith au centre
             val grid = ScrLine; val track = ScrCyan; val lab = ScrLabel
             val okC = ScrGreen; val warnC = ScrAmber; val badC = ScrRed; val satC = ScrMagenta; val edge = Pal.txt
+            val west = if (Lang.en) "W" else "O"
             androidx.compose.foundation.Canvas(Modifier.weight(1f).aspectRatio(1f)) {
                 val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
                 val rad = size.minDimension / 2 - 14.dp.toPx()
@@ -590,7 +591,7 @@ private fun SatPanel(s: fr.f4dvk.rd55sstv.link.SatScr) {
                     drawText("N", c.x, c.y - rad - 3.dp.toPx(), paint)
                     drawText("S", c.x, c.y + rad + 12.dp.toPx(), paint)
                     drawText("E", c.x + rad + 8.dp.toPx(), c.y + 4.dp.toPx(), paint)
-                    drawText("O", c.x - rad - 8.dp.toPx(), c.y + 4.dp.toPx(), paint)
+                    drawText(west, c.x - rad - 8.dp.toPx(), c.y + 4.dp.toPx(), paint)
                 }
                 val pts = s.pts.take(s.npts)
                 for (i in 1 until pts.size)
@@ -622,7 +623,7 @@ private fun SatPanel(s: fr.f4dvk.rd55sstv.link.SatScr) {
         }
         Spacer(Modifier.height(6.dp))
         s.lines.forEachIndexed { i, l ->
-            if (l.isNotEmpty()) Text(l, color = c565(s.lineColors.getOrElse(i) { 0xFFFF }),
+            if (l.isNotEmpty()) Text(radioText(l), color = c565(s.lineColors.getOrElse(i) { 0xFFFF }),
                 fontSize = if (s.lineBig and (1 shl i) != 0) 20.sp else 14.sp,
                 fontWeight = if (s.lineBig and (1 shl i) != 0) FontWeight.Bold else FontWeight.Normal,
                 fontFamily = FontFamily.Monospace, maxLines = 1)

@@ -1,5 +1,7 @@
 package fr.f4dvk.rd55sstv.link
 
+import fr.f4dvk.rd55sstv.L
+
 import android.content.Context
 
 /**
@@ -29,7 +31,7 @@ class KnownRadios(context: Context) {
 
         /** Le nom du modèle, comme le titre de l'appli l'écrit. */
         val modelName: String get() = when (shown) {
-            1 -> "RD-55 Pro"; 2 -> "RT-950"; 3 -> "UV-5R Mini"; 4 -> "RM-08"; else -> name.ifEmpty { "poste" }
+            1 -> "RD-55 Pro"; 2 -> "RT-950"; 3 -> "UV-5R Mini"; 4 -> "RM-08"; else -> name.ifEmpty { L("poste") }
         }
 
         /** Ce que le menu affiche : l'étiquette si elle existe, sinon le modèle. */

@@ -1,5 +1,7 @@
 package fr.f4dvk.rd55sstv.sat
 
+import fr.f4dvk.rd55sstv.L
+
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -169,7 +171,7 @@ class SatRepo(context: Context) {
         val cur = selection ?: _ui.value.entries.filter { it.selected }.map { it.norad }.toMutableSet()
         if (on) {
             if (cur.size >= SatData.MAX_SATS) {
-                _ui.update { it.copy(error = "${SatData.MAX_SATS} satellites au plus dans le poste.") }
+                _ui.update { it.copy(error = L("{} satellites au plus dans le poste.", SatData.MAX_SATS)) }
                 return
             }
             cur += norad
@@ -229,15 +231,15 @@ class SatRepo(context: Context) {
      * ce qui n'a pas marché, vide si c'est fait.
      */
     suspend fun addExtra(norad: Int): String {
-        if (norad <= 0) return "Numéro NORAD incorrect."
+        if (norad <= 0) return L("Numéro NORAD incorrect.")
         if (extras.size >= EXTRA_MAX && norad !in extras)
-            return "$EXTRA_MAX satellites ajoutés à la main au plus."
+            return L("{} satellites ajoutés à la main au plus.", EXTRA_MAX)
         _ui.update { it.copy(adding = true, error = "", warn = "") }
         val t = withContext(Dispatchers.IO) { runCatching { fetchOne(norad) } }
         _ui.update { it.copy(adding = false) }
         val tle = t.getOrNull()
-            ?: return "CelesTrak ne répond pas (${t.exceptionOrNull()?.message ?: "erreur"})."
-        if (tle.norad != norad) return "CelesTrak ne connaît pas le satellite $norad."
+            ?: return L("CelesTrak ne répond pas ({}).", t.exceptionOrNull()?.message ?: "erreur")
+        if (tle.norad != norad) return L("CelesTrak ne connaît pas le satellite {}.", norad)
         lock.withLock {
             extras += norad
             tlesX = tlesX.filter { it.norad != norad } + tle
@@ -282,7 +284,7 @@ class SatRepo(context: Context) {
                 runCatching {
                     val txt = fetch(CELESTRAK)
                     val l = SatData.parseTle(txt)
-                    if (l.size < 10) throw java.io.IOException("réponse inattendue")
+                    if (l.size < 10) throw java.io.IOException(L("réponse inattendue"))
                     tleFile.writeText(txt)
                     tlesC = l
                     got++
@@ -290,7 +292,7 @@ class SatRepo(context: Context) {
                 runCatching {
                     val txt = fetch(AMSAT)
                     val l = SatData.parseTle(txt)
-                    if (l.size < 10) throw java.io.IOException("réponse inattendue")
+                    if (l.size < 10) throw java.io.IOException(L("réponse inattendue"))
                     amsatFile.writeText(txt)
                     tlesA = l
                     got++
@@ -299,18 +301,18 @@ class SatRepo(context: Context) {
                 runCatching {
                     val txt = fetch(SATNOGS_SATS)
                     val n = SatData.parseSatnogsNames(txt)
-                    if (n.size < 10) throw java.io.IOException("réponse inattendue")
+                    if (n.size < 10) throw java.io.IOException(L("réponse inattendue"))
                     snNameFile.writeText(txt)
                     snNames = n
-                }.onFailure { miss += "SatNOGS noms (${why(it)})" }
+                }.onFailure { miss += L("SatNOGS noms ({})", why(it)) }
                 runCatching {
                     val txt = fetch(SATNOGS_TLE)
                     val (l, a) = SatData.parseSatnogsTle(txt, snNames)
-                    if (l.size < 10) throw java.io.IOException("réponse inattendue")
+                    if (l.size < 10) throw java.io.IOException(L("réponse inattendue"))
                     snTleFile.writeText(txt)
                     tlesS = l; alias = a
                     got++
-                }.onFailure { miss += "SatNOGS éléments (${why(it)})" }
+                }.onFailure { miss += L("SatNOGS éléments ({})", why(it)) }
                 // les satellites ajoutés à la main, un par un
                 if (extras.isNotEmpty()) {
                     val fresh = ArrayList<Tle>()
@@ -324,7 +326,7 @@ class SatRepo(context: Context) {
                         tlesX = keepOld + fresh
                         saveExtras()
                     }
-                    if (bad > 0) miss += "CelesTrak : $bad ajouté(s) non repris"
+                    if (bad > 0) miss += L("CelesTrak : {} ajouté(s) non repris", bad)
                 }
                 if (got > 0) {
                     prefs.edit().putLong("tleAt", System.currentTimeMillis()).apply()
@@ -336,18 +338,18 @@ class SatRepo(context: Context) {
             if (txOld) runCatching {
                 val txt = fetch(SATNOGS)
                 val m = SatData.parseSatnogs(txt, null, alias)
-                if (m.isEmpty()) throw java.io.IOException("réponse inattendue")
+                if (m.isEmpty()) throw java.io.IOException(L("réponse inattendue"))
                 val am = SatData.amateurIds(txt, alias)
                 txFile.writeText(SatData.txsToJson(m, am))
                 satnogs = m
                 if (am.isNotEmpty()) amIds = am
                 prefs.edit().putLong("txAt", System.currentTimeMillis()).putInt("txVer", SatData.TX_VERSION).apply()
                 changed = true
-            }.onFailure { miss += "SatNOGS fréquences (${why(it)})" }
+            }.onFailure { miss += L("SatNOGS fréquences ({})", why(it)) }
         }
         merge()
         rebuild()
-        val txt = if (miss.isEmpty()) "" else "Injoignable : " + miss.joinToString(", ")
+        val txt = if (miss.isEmpty()) "" else L("Injoignable : ") + miss.joinToString(", ")
         // rouge quand il n'y a rien à montrer, orange quand les autres données servent
         val none = tles.isEmpty() || satnogs.isEmpty()
         _ui.update { it.copy(downloading = false, error = if (none) txt else "", warn = if (none) "" else txt) }

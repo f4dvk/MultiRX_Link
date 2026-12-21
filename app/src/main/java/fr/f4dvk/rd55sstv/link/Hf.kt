@@ -1,5 +1,7 @@
 package fr.f4dvk.rd55sstv.link
 
+import fr.f4dvk.rd55sstv.L
+
 /** Un message FT8 décodé par le poste (HFREAD). */
 data class Ft8Msg(
     val seq: Long,                // son numéro dans le poste (depuis le démarrage)
@@ -46,7 +48,7 @@ data class HfUi(
     val modeName: String get() = MODES.getOrElse(mode) { "?" }
 
     companion object {
-        val DECS = arrayOf("aucun", "FT8", "SSTV", "CW", "RTTY", "FT4", "APRS 300 Bd")
+        val DECS get() = arrayOf(L("aucun"), "FT8", "SSTV", "CW", "RTTY", "FT4", "APRS 300 Bd")
         val MODES = arrayOf("--", "FM", "AM", "LSB", "USB")
         const val FT8_KEEP = 400
         const val TEXT_KEEP = 6000

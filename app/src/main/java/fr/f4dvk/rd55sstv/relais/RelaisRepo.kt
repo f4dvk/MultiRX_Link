@@ -1,5 +1,7 @@
 package fr.f4dvk.rd55sstv.relais
 
+import fr.f4dvk.rd55sstv.L
+
 import android.content.Context
 import fr.f4dvk.rd55sstv.link.MemChannel
 import kotlinx.coroutines.Dispatchers
@@ -138,7 +140,7 @@ class RelaisRepo(context: Context) {
             } else _ui.update { it.copy(downloading = false) }
         }.onFailure { e ->
             _ui.update { it.copy(downloading = false,
-                error = "Téléchargement impossible : ${e.message ?: e.javaClass.simpleName}.") }
+                error = L("Téléchargement impossible : {}.", e.message ?: e.javaClass.simpleName)) }
         }
     }
 
@@ -164,10 +166,10 @@ class RelaisRepo(context: Context) {
         c.readTimeout = 30_000
         c.setRequestProperty("User-Agent", "MultiRX-Link-app")
         try {
-            if (c.responseCode != 200) error("réponse ${c.responseCode}")
+            if (c.responseCode != 200) error(L("réponse {}", c.responseCode))
             val out = ArrayList<Repeater>(30_000)
             counting(c.inputStream).reader(Charsets.UTF_8).use { r -> Relais.parse(r) { out.add(it) } }
-            if (out.size < 100) error("liste incomplète (${out.size} relais)")
+            if (out.size < 100) error(L("liste incomplète ({} relais)", out.size))
             return out
         } finally { c.disconnect() }
     }
@@ -180,13 +182,13 @@ class RelaisRepo(context: Context) {
             c.readTimeout = 30_000
             c.setRequestProperty("User-Agent", "MultiRX-Link-app")
             try {
-                if (c.responseCode != 200) error("réponse ${c.responseCode}")
+                if (c.responseCode != 200) error(L("réponse {}", c.responseCode))
                 return counting(c.inputStream).bufferedReader(Charsets.UTF_8).useLines(use)
             } finally { c.disconnect() }
         }
         val freqs = lines(Relais.AIR_FREQ_URL) { it.toList() }
         val out = lines(Relais.AIR_PORT_URL) { Relais.parseAviation(freqs.asSequence(), it) }
-        if (out.size < 100) error("liste incomplète (${out.size} fréquences)")
+        if (out.size < 100) error(L("liste incomplète ({} fréquences)", out.size))
         return out
     }
 
@@ -197,10 +199,10 @@ class RelaisRepo(context: Context) {
         c.readTimeout = 30_000
         c.setRequestProperty("User-Agent", "MultiRX-Link-app")
         try {
-            if (c.responseCode != 200) error("réponse ${c.responseCode}")
+            if (c.responseCode != 200) error(L("réponse {}", c.responseCode))
             val text = counting(c.inputStream).reader(Charsets.UTF_8).use { it.readText() }
             val out = Relais.parseRef(text)
-            if (out.size < 100) error("liste du REF illisible (${out.size} relais) : la page a peut-être changé")
+            if (out.size < 100) error(L("liste du REF illisible ({} relais) : la page a peut-être changé", out.size))
             return out
         } finally { c.disconnect() }
     }

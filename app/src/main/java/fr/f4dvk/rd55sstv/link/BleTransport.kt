@@ -1,5 +1,7 @@
 package fr.f4dvk.rd55sstv.link
 
+import fr.f4dvk.rd55sstv.L
+
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
@@ -241,7 +243,7 @@ class BleTransport(private val context: Context) : Transport {
             gatt = g
             val r = await("lie", 6_000)
             if (r != null && r != -1) break
-            why = if (r == null) "pas de réponse" else "code $lastDrop"
+            why = if (r == null) L("pas de réponse") else "code $lastDrop"
             runCatching { g?.disconnect() }; runCatching { g?.close() }
             g = null; gatt = null
             delay(700)
@@ -250,12 +252,12 @@ class BleTransport(private val context: Context) : Transport {
             // l'ancienne (45 s pour revenir, 1.2.4)
             if (attempt < 3 && again != null) device = again() ?: device
         }
-        val link = g ?: throw TransferException("Connexion Bluetooth au poste impossible ($why).")
+        val link = g ?: throw TransferException(L("Connexion Bluetooth au poste impossible ({}).", why))
         fun fail(step: String, r: Int?): Nothing {
             close()
             throw TransferException(
-                if (r == -1) "La liaison Bluetooth s'est coupée ($step, code $lastDrop)."
-                else "Le poste ne répond pas ($step${if (r == null) "" else ", code $r"}).")
+                if (r == -1) L("La liaison Bluetooth s'est coupée ({}, code {}).", step, lastDrop)
+                else L("Le poste ne répond pas ({}{}).", step, if (r == null) "" else ", code $r"))
         }
 
         delay(600)          // certains telephones perdent une demande faite trop tot
@@ -265,14 +267,14 @@ class BleTransport(private val context: Context) : Transport {
             r = await("services", 8_000)
             if (r == BluetoothGatt.GATT_SUCCESS || r == -1) break
         }
-        if (r != BluetoothGatt.GATT_SUCCESS) fail("lecture des services", r)
+        if (r != BluetoothGatt.GATT_SUCCESS) fail(L("lecture des services"), r)
         val c = link.getService(SERVICE)?.getCharacteristic(DATA)
-        if (c == null) { close(); throw TransferException("Ce n'est pas le module du poste.") }
+        if (c == null) { close(); throw TransferException(L("Ce n'est pas le module du poste.")) }
         char = c
 
         // de grands paquets : une trame du protocole tient dans une seule ecriture.
         // Sans reponse, on continue avec de petits paquets.
-        if (link.requestMtu(247) && await("mtu", 4_000) == -1) fail("taille des paquets", -1)
+        if (link.requestMtu(247) && await("mtu", 4_000) == -1) fail(L("taille des paquets"), -1)
         // le module perd les ecritures de 240 octets et plus
         chunk = minOf(mtu - 3, Proto.MAX_WRITE).coerceAtLeast(20)
         link.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
@@ -361,11 +363,11 @@ class BleTransport(private val context: Context) : Transport {
     override suspend fun write(bytes: ByteArray) = writing.lock().let { try { writeOne(bytes) } finally { writing.unlock() } }
 
     private suspend fun writeOne(bytes: ByteArray) {
-        val g = gatt ?: throw TransferException("Liaison Bluetooth fermée.")
-        val c = char ?: throw TransferException("Liaison Bluetooth fermée.")
+        val g = gatt ?: throw TransferException(L("Liaison Bluetooth fermée."))
+        val c = char ?: throw TransferException(L("Liaison Bluetooth fermée."))
         var o = 0
         while (o < bytes.size) {
-            if (closed) throw TransferException("La liaison Bluetooth s'est coupée.")
+            if (closed) throw TransferException(L("La liaison Bluetooth s'est coupée."))
             val part = bytes.copyOfRange(o, minOf(o + chunk, bytes.size))
             // une ecriture a la fois : la suivante part quand le telephone a pris celle-ci
             var tries = 0
@@ -383,7 +385,7 @@ class BleTransport(private val context: Context) : Transport {
                     }
                 }
                 if (started && withTimeoutOrNull(3_000) { done.await() } == true) break
-                if (closed || ++tries > 20) throw TransferException("Écriture Bluetooth impossible.")
+                if (closed || ++tries > 20) throw TransferException(L("Écriture Bluetooth impossible."))
                 delay(15)   // file du telephone pleine : on laisse passer un intervalle
             }
             o += part.size

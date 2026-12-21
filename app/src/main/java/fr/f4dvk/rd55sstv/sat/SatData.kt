@@ -1,5 +1,7 @@
 package fr.f4dvk.rd55sstv.sat
 
+import fr.f4dvk.rd55sstv.L
+
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.ByteBuffer
@@ -97,8 +99,8 @@ object SatData {
     const val DEC_TLM4K8 = 5        /* AX.25 en GFSK 4800 Bd                 */
     const val DEC_TLM1K2 = 6        /* AX.25 en FSK 1200 Bd (bande de base)  */
     const val DEC_OTHER = 7         /* hors de portée du poste (voir decOf)  */
-    val DEC_NAMES = listOf("aucun", "APRS", "SSTV", "CW",
-                           "TLM 9k6", "TLM 4k8", "TLM 1k2", "hors portée")
+    val DEC_NAMES get() = listOf(L("aucun"), "APRS", "SSTV", "CW",
+                           "TLM 9k6", "TLM 4k8", "TLM 1k2", L("hors portée"))
     const val FLAG_NARROW = 0x01
     const val FLAG_DEC_SHIFT = 1
 
@@ -151,7 +153,7 @@ object SatData {
     const val HEADER = 16
     const val RECORD = 168
 
-    val MODE_NAMES = listOf("FM", "APRS", "CW", "Données", "Linéaire", "Autre")
+    val MODE_NAMES get() = listOf("FM", "APRS", "CW", L("Données"), L("Linéaire"), L("Autre"))
 
     /** Le poste reçoit de 108 à 660 MHz et émet sur 136-174 et 400-520 MHz. */
     fun receivable(hz: Long) = hz in 108_000_000L..660_000_000L

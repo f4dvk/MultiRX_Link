@@ -1,5 +1,7 @@
 package fr.f4dvk.rd55sstv.link
 
+import fr.f4dvk.rd55sstv.L
+
 import android.content.Context
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -25,11 +27,11 @@ data class AckState(
     val to: String = "",
 ) {
     val label: String get() = when (state) {
-        1 -> if (tries == 0) "n°%02d → %s, en attente d'émission par le poste".format(seq, to)
-             else "n°%02d envoyé %d/3 → %s, attente d'ack".format(seq, tries, to)
-        2 -> "n°%02d ACQUITTÉ par %s".format(seq, to)
-        3 -> "n°%02d sans ack (%s)".format(seq, to)
-        else -> "rien d'envoyé"
+        1 -> if (tries == 0) L("n°%02d → %s, en attente d'émission par le poste").format(seq, to)
+             else L("n°%02d envoyé %d/3 → %s, attente d'ack").format(seq, tries, to)
+        2 -> L("n°%02d ACQUITTÉ par %s").format(seq, to)
+        3 -> L("n°%02d sans ack (%s)").format(seq, to)
+        else -> L("rien d'envoyé")
     }
 }
 
@@ -43,12 +45,12 @@ data class SentMsg(
     val seq: Int = 0, val state: Int = 0, val tries: Int = 0,
 ) {
     val label: String get() = when (state) {
-        0 -> "remis au poste"
-        1 -> if (tries == 0) "n°%02d, en attente d'émission".format(seq)
-             else "n°%02d émis %d/3, attente d'ack".format(seq, tries)
-        2 -> "n°%02d acquitté".format(seq)
-        4 -> "refusé par le poste"
-        else -> if (seq != 0) "n°%02d sans ack".format(seq) else "sans ack"
+        0 -> L("remis au poste")
+        1 -> if (tries == 0) L("n°%02d, en attente d'émission").format(seq)
+             else L("n°%02d émis %d/3, attente d'ack").format(seq, tries)
+        2 -> L("n°%02d acquitté").format(seq)
+        4 -> L("refusé par le poste")
+        else -> if (seq != 0) L("n°%02d sans ack").format(seq) else L("sans ack")
     }
     val canResend: Boolean get() = state >= 3
 
@@ -547,7 +549,7 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
         job = null
         runCatching { link?.close() }
         link = null
-        if (wanted) _state.update { it.copy(link = LinkState.Lost("photo en cours")) }
+        if (wanted) _state.update { it.copy(link = LinkState.Lost(L("photo en cours"))) }
     }
 
     fun resume() {
@@ -560,28 +562,28 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
             var poller: Job? = null
             try {
                 _state.update { it.copy(link = LinkState.Searching) }
-                if (!t.bluetoothOn) throw TransferException("Bluetooth du téléphone éteint")
+                if (!t.bluetoothOn) throw TransferException(L("Bluetooth du téléphone éteint"))
                 val want = choice
                 val pin = pinned?.takeIf { it.isNotEmpty() }
-                val who = pinnedLabel.ifEmpty { "Le poste choisi" }
+                val who = pinnedLabel.ifEmpty { L("Le poste choisi") }
                 val dev = t.find(want = want, address = pin).also {
                     val list = synchronized(t.candidates) { t.candidates.toList() }
                     _state.update { s -> s.copy(seenRadios = list) }
                 } ?: throw TransferException(when {
                     pin != null && t.others > 0 ->
-                        "$who introuvable (${t.others} autre(s) poste(s) vu(s))"
-                    pin != null -> "$who introuvable : son Bluetooth est-il allumé ?"
+                        L("{} introuvable ({} autre(s) poste(s) vu(s))", who, t.others)
+                    pin != null -> L("{} introuvable : son Bluetooth est-il allumé ?", who)
                     want != RadioChoice.ANY && t.others > 0 ->
-                        "${want.label} introuvable (${t.others} autre(s) poste(s) vu(s))"
-                    want != RadioChoice.ANY -> "${want.label} introuvable : son Bluetooth est-il allumé ?"
-                    else -> "poste introuvable : Service → BT → ON ?"
+                        L("{} introuvable ({} autre(s) poste(s) vu(s))", L(want.label), t.others)
+                    want != RadioChoice.ANY -> L("{} introuvable : son Bluetooth est-il allumé ?", L(want.label))
+                    else -> L("poste introuvable : Service → BT → ON ?")
                 })
                 seenModel = 0
                 t.connect(dev) { t.find(timeoutMs = 6_000, want = want, address = pin) }
                 link = t
                 // chunk 202 = MTU négocié à 247 ; chunk 20 = repli MTU 23,
                 // l'envoi d'image est alors ~10x plus lent (diagnostic)
-                log("connecté au poste (MTU ${t.mtu}, écritures de ${t.chunk} o)")
+                log(L("connecté au poste (MTU {}, écritures de {} o)", t.mtu, t.chunk))
                 decLive = false
                 _state.update { it.copy(link = LinkState.Connected, note = "", radio = t.kind,
                                         address = t.foundAddress) }
@@ -616,7 +618,7 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                                 t.write(if (askState) Proto.frame(Proto.MSGSTATE, nextSeq())
                                         else nextRequest())
                             }.isSuccess
-                            if (!ok) { if (++fails % 5 == 1) log("POLL écriture en échec") }
+                            if (!ok) { if (++fails % 5 == 1) log(L("POLL écriture en échec")) }
                             else fails = 0
                         }
                         // Cadence : assez rapide pour vider les rafales, assez
@@ -651,7 +653,7 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                             t.write(timeFrame())
                         }
                         is ByteArray -> for (r in parser.feed(got)) dispatch(r)
-                        else -> throw TransferException("liaison coupée")
+                        else -> throw TransferException(L("liaison coupée"))
                     }
                 }
             } catch (e: Exception) {
@@ -660,8 +662,8 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                 if (!wanted) break
                 link = null
                 runCatching { t.close() }
-                log("liaison coupée : ${e.message ?: "?"}")
-                _state.update { it.copy(link = LinkState.Lost(e.message ?: "liaison coupée")) }
+                log(L("liaison coupée : {}", e.message ?: "?"))
+                _state.update { it.copy(link = LinkState.Lost(e.message ?: L("liaison coupée"))) }
                 delay(5_000)
             }
         }
@@ -1054,8 +1056,8 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                     if (now < chanWaitUntil - 5_000) return
                 } else if (serial == chanSerial && now < chanWaitUntil) return
                 val note = when {
-                    chanSerial != -1 && serial == chanSerial -> "Le poste n'a pas confirmé le changement."
-                    result != Proto.OK -> "Le poste n'a pas pu enregistrer (mémoire pleine ?)."
+                    chanSerial != -1 && serial == chanSerial -> L("Le poste n'a pas confirmé le changement.")
+                    result != Proto.OK -> L("Le poste n'a pas pu enregistrer (mémoire pleine ?).")
                     else -> ""
                 }
                 chanWaitUntil = 0
@@ -1454,20 +1456,20 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                         else it.sent.toMutableList().also { l -> l[i] = l[i].copy(state = 4) }
                     }
                     it.copy(sent = sent, note = if (ok) "" else
-                        "le poste a refusé l'envoi : indicatif (Call) réglé ? mode FM ?")
+                        L("le poste a refusé l'envoi : indicatif (Call) réglé ? mode FM ?"))
                 }
             }
             Proto.SSTVTX -> if (r.payload.isNotEmpty()) {
                 _state.update { it.copy(note = when (r.payload[0].toInt() and 0xFF) {
                     Proto.OK -> ""
-                    Proto.REFUSED -> "pas de photo dans le poste : envoyez-en une (onglet Photo)"
-                    Proto.BUSY -> "le poste émet déjà une image"
-                    else -> "émission SSTV refusée par le poste"
+                    Proto.REFUSED -> L("pas de photo dans le poste : envoyez-en une (onglet Photo)")
+                    Proto.BUSY -> L("le poste émet déjà une image")
+                    else -> L("émission SSTV refusée par le poste")
                 }) }
             }
             Proto.MODESET -> if (r.payload.isNotEmpty()) {
                 val ok = (r.payload[0].toInt() and 0xFF) == Proto.OK
-                if (!ok) _state.update { it.copy(note = "changement de mode refusé par le poste") }
+                if (!ok) _state.update { it.copy(note = L("changement de mode refusé par le poste")) }
             }
         }
     }

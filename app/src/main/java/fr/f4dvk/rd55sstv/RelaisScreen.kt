@@ -72,7 +72,7 @@ private fun rlChips() = FilterChipDefaults.filterChipColors(
 
 private fun rlMhz(hz: Long) = "%.4f".format(Locale.US, hz / 1e6)
 private val Cardinal = arrayOf("N", "NE", "E", "SE", "S", "SO", "O", "NO")
-private fun cardinal(az: Int) = Cardinal[((az + 22) / 45) % 8]
+private fun cardinal(az: Int) = L(Cardinal[((az + 22) / 45) % 8])
 
 /** Demande l'autorisation de position puis lance la lecture. */
 @Composable
@@ -150,26 +150,26 @@ fun RelaisScreen(model: MainViewModel) {
             fr.f4dvk.rd55sstv.relais.RelaisSource.entries.forEach { s ->
                 FilterChip(selected = repo.source == s, enabled = !repo.downloading && !busy, colors = rlChips(),
                     onClick = { picked = emptySet(); scope.launch { model.relais.setSource(s) } },
-                    label = { Text(s.label) })
+                    label = { Text(L(s.label)) })
             }
         }
-        Text(repo.source.about, color = RlDim, fontSize = 12.sp)
+        Text(L(repo.source.about), color = RlDim, fontSize = 12.sp)
         // la liste gardée par l'appli, et son téléchargement
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(when {
-                repo.downloading -> "Téléchargement… %.1f Mo".format(repo.received / 1e6)
-                repo.count == 0 -> "Aucune liste : téléchargez-la (" + when (repo.source) {
-                    fr.f4dvk.rd55sstv.relais.RelaisSource.HEARHAM -> "10 Mo"
-                    fr.f4dvk.rd55sstv.relais.RelaisSource.AVIATION -> "14 Mo"
-                    else -> "2 Mo" } + ")."
-                air -> "${repo.count} fréquences, liste du " +
+                repo.downloading -> L("Téléchargement… %.1f Mo").format(repo.received / 1e6)
+                repo.count == 0 -> L("Aucune liste : téléchargez-la (") + when (repo.source) {
+                    fr.f4dvk.rd55sstv.relais.RelaisSource.HEARHAM -> L("10 Mo")
+                    fr.f4dvk.rd55sstv.relais.RelaisSource.AVIATION -> L("14 Mo")
+                    else -> L("2 Mo") } + ")."
+                air -> L("{} fréquences, liste du ", repo.count) +
                     SimpleDateFormat("dd/MM/yyyy", Locale.FRANCE).format(Date(repo.at))
-                else -> "${repo.count} relais, liste du " +
+                else -> L("{} relais, liste du ", repo.count) +
                     SimpleDateFormat("dd/MM/yyyy", Locale.FRANCE).format(Date(repo.at))
             }, color = Pal.txt, fontSize = 13.sp, modifier = Modifier.weight(1f))
             Button(onClick = { scope.launch { model.relais.download() } }, enabled = !repo.downloading,
                 colors = ButtonDefaults.buttonColors(containerColor = RlBlue)) {
-                Text(if (repo.count == 0) "Télécharger" else "Mettre à jour")
+                Text(if (repo.count == 0) L("Télécharger") else L("Mettre à jour"))
             }
         }
         if (repo.error.isNotEmpty()) Text(repo.error, color = RlRed, fontSize = 12.sp)
@@ -177,12 +177,12 @@ fun RelaisScreen(model: MainViewModel) {
         // le centre de la recherche
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(when {
-                typed != null -> "Autour du locator ${grid.trim().uppercase()}"
-                fix != null -> "Autour du téléphone (${Relais.locator(fix!!.lat, fix!!.lon)})"
-                posOn -> "Position du téléphone en attente…"
-                else -> "Pas de position : activez-la, ou donnez un locator."
+                typed != null -> L("Autour du locator {}", grid.trim().uppercase())
+                fix != null -> L("Autour du téléphone ({})", Relais.locator(fix!!.lat, fix!!.lon))
+                posOn -> L("Position du téléphone en attente…")
+                else -> L("Pas de position : activez-la, ou donnez un locator.")
             }, color = if (center != null) RlAmber else RlDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
-            if (!posOn) OutlinedButton(onClick = startPos) { Text("Ma position") }
+            if (!posOn) OutlinedButton(onClick = startPos) { Text(L("Ma position")) }
             OutlinedTextField(value = grid, onValueChange = { v -> grid = v.filter { it.isLetterOrDigit() }.take(6).uppercase() },
                 label = { Text("Locator") }, singleLine = true, isError = grid.isNotEmpty() && typed == null,
                 modifier = Modifier.width(110.dp))
@@ -196,11 +196,11 @@ fun RelaisScreen(model: MainViewModel) {
         }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            if (air) Text("118 à 137 MHz, AM. Les canaux créés sont en écoute seule.", color = RlDim, fontSize = 12.sp)
+            if (air) Text(L("118 à 137 MHz, AM. Les canaux créés sont en écoute seule."), color = RlDim, fontSize = 12.sp)
             else {
                 FilterChip(selected = b2m, onClick = { b2m = !b2m }, colors = rlChips(), label = { Text("2 m") })
                 FilterChip(selected = b70, onClick = { b70 = !b70 }, colors = rlChips(), label = { Text("70 cm") })
-                Text("FM seulement : ce que le poste sait faire", color = RlDim, fontSize = 12.sp)
+                Text(L("FM seulement : ce que le poste sait faire"), color = RlDim, fontSize = 12.sp)
             }
         }
 
@@ -208,10 +208,10 @@ fun RelaisScreen(model: MainViewModel) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (near.isEmpty()) {
                 Text(when {
-                    repo.count == 0 -> "Téléchargez la liste des relais."
-                    center == null -> "Il manque le centre de la recherche."
-                    air -> "Aucune fréquence aviation à moins de $radius km."
-                    else -> "Aucun relais à moins de $radius km."
+                    repo.count == 0 -> L("Téléchargez la liste des relais.")
+                    center == null -> L("Il manque le centre de la recherche.")
+                    air -> L("Aucune fréquence aviation à moins de {} km.", radius)
+                    else -> L("Aucun relais à moins de {} km.", radius)
                 }, color = RlDim, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center))
             } else LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -236,21 +236,21 @@ fun RelaisScreen(model: MainViewModel) {
                                 Text(r.mode, color = if (r.fm) RlGreen else RlAmber, fontSize = 12.sp)
                                 if (edited) {
                                     Spacer(Modifier.width(8.dp))
-                                    Text("corrigé", color = RlAmber, fontSize = 12.sp)
+                                    Text(L("corrigé"), color = RlAmber, fontSize = 12.sp)
                                 }
                                 if (known) {
                                     Spacer(Modifier.width(8.dp))
-                                    Text("déjà dans le poste", color = RlDim, fontSize = 12.sp)
+                                    Text(L("déjà dans le poste"), color = RlDim, fontSize = 12.sp)
                                 }
                             }
                             Text(buildString {
-                                append(if (c.am) (if (c.rxOnly) "AM, écoute seule" else "AM")
+                                append(if (c.am) (if (c.rxOnly) L("AM, écoute seule") else "AM")
                                        else if (c.txHz == c.rxHz) "simplex"
                                        else "%+.1f MHz".format(Locale.US, (c.txHz - c.rxHz) / 1e6))
                                 if (c.txTone >= 0)
                                     append("  CTCSS %.1f".format(Locale.US, MemChannel.CTCSS[c.txTone] / 10.0))
                                 else if (!edited && r.toneDHz > 0)
-                                    append("  CTCSS %.1f (hors table)".format(Locale.US, r.toneDHz / 10.0))
+                                    append(L("  CTCSS %.1f (hors table)").format(Locale.US, r.toneDHz / 10.0))
                             }, color = RlDim, fontSize = 12.sp, maxLines = 1)
                             Text(Relais.locator(r.lat, r.lon) + if (r.city.isNotEmpty()) "  ${r.city}" else "",
                                 color = RlDim, fontSize = 12.sp, maxLines = 1)
@@ -280,7 +280,7 @@ fun RelaisScreen(model: MainViewModel) {
         // création des canaux
         Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Canaux non corrigés :", color = RlDim, fontSize = 12.sp)
+            Text(L("Canaux non corrigés :"), color = RlDim, fontSize = 12.sp)
             listOf("L", "M", "H").forEachIndexed { i, t ->
                 FilterChip(selected = power == i, onClick = { power = i }, colors = rlChips(), label = { Text(t) })
             }
@@ -289,11 +289,11 @@ fun RelaisScreen(model: MainViewModel) {
         }
         val why = when {
             busy -> ""
-            !connected -> "Connectez le poste pour créer les canaux."
-            list.count < 0 -> if (list.loading) "Lecture des canaux du poste…"
-                              else "Ce poste ne donne pas ses canaux par la liaison : son firmware est à mettre à jour."
-            list.loading -> "Lecture des canaux du poste…"
-            chosen.size > free -> "Il ne reste que $free place(s) dans le poste."
+            !connected -> L("Connectez le poste pour créer les canaux.")
+            list.count < 0 -> if (list.loading) L("Lecture des canaux du poste…")
+                              else L("Ce poste ne donne pas ses canaux par la liaison : son firmware est à mettre à jour.")
+            list.loading -> L("Lecture des canaux du poste…")
+            chosen.size > free -> L("Il ne reste que {} place(s) dans le poste.", free)
             else -> ""
         }
         if (why.isNotEmpty()) Text(why, color = RlDim, fontSize = 12.sp)
@@ -306,7 +306,7 @@ fun RelaisScreen(model: MainViewModel) {
             val allOn = pickable.isNotEmpty() && pickable.all { it in picked }
             OutlinedButton(enabled = !busy && (pickable.isNotEmpty() || picked.isNotEmpty()),
                 onClick = { picked = if (allOn) emptySet() else pickable.toSet() }) {
-                Text(if (allOn) "Aucun" else "Tout")
+                Text(if (allOn) L("Aucun") else L("Tout"))
             }
             Button(modifier = Modifier.weight(1f),
                 enabled = canWrite && !busy && !list.loading && chosen.isNotEmpty() && chosen.size <= free,
@@ -319,13 +319,13 @@ fun RelaisScreen(model: MainViewModel) {
                         val done = model.messages.saveChannels(todo) { n -> progress = n to todo.size }
                         progress = null
                         picked = emptySet()
-                        result = if (done == todo.size) (if (done > 1) "$done canaux créés dans le poste."
-                                                          else "1 canal créé dans le poste.")
-                                 else "$done sur ${todo.size} canaux créés : le poste n'a pas confirmé la suite."
+                        result = if (done == todo.size) (if (done > 1) L("{} canaux créés dans le poste.", done)
+                                                          else L("1 canal créé dans le poste."))
+                                 else L("{} sur {} canaux créés : le poste n'a pas confirmé la suite.", done, todo.size)
                     }
                 }) {
-                Text(progress?.let { (n, t) -> "Création… $n / $t" }
-                    ?: if (chosen.isEmpty()) (if (air) "Cochez des fréquences" else "Cochez des relais") else if (chosen.size > 1) "Créer ${chosen.size} canaux" else "Créer 1 canal")
+                Text(progress?.let { (n, t) -> L("Création… {} / {}", n, t) }
+                    ?: if (chosen.isEmpty()) (if (air) L("Cochez des fréquences") else L("Cochez des relais")) else if (chosen.size > 1) L("Créer {} canaux", chosen.size) else L("Créer 1 canal"))
             }
         }
     }
@@ -336,7 +336,7 @@ fun RelaisScreen(model: MainViewModel) {
 private fun RelaisEditor(r: fr.f4dvk.rd55sstv.relais.Repeater, c: MemChannel, edited: Boolean,
                          onDismiss: () -> Unit, onSave: (MemChannel) -> Unit, onReset: () -> Unit) {
     ChannelEditor(c, onDismiss = onDismiss, onSave = onSave, onDelete = {},
-        title = "Relais ${r.call}" + if (edited) " (corrigé)" else "", saveLabel = "Garder et cocher",
+        title = L("Relais {}", r.call) + if (edited) L(" (corrigé)") else "", saveLabel = L("Garder et cocher"),
         onReset = if (edited) onReset else null)
 }
 
@@ -360,43 +360,43 @@ fun PositionScreen(model: MainViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Lire la position du téléphone", color = Pal.txt, fontSize = 16.sp)
-                Text("GPS et réseau. Elle centre la recherche des relais.", color = RlDim, fontSize = 12.sp)
+                Text(L("Lire la position du téléphone"), color = Pal.txt, fontSize = 16.sp)
+                Text(L("GPS et réseau. Elle centre la recherche des relais."), color = RlDim, fontSize = 12.sp)
             }
             Switch(checked = posOn, onCheckedChange = { if (it) startPos() else model.setPosRead(false) })
         }
         if (posOn && PhonePosition.disabled(context))
-            Text("La position est coupée dans les réglages du téléphone.", color = RlRed, fontSize = 13.sp)
+            Text(L("La position est coupée dans les réglages du téléphone."), color = RlRed, fontSize = 13.sp)
 
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(RlPanel).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val f = fix
-            if (f == null) Text(if (posOn) "En attente d'une position…" else "Lecture arrêtée.",
+            if (f == null) Text(if (posOn) L("En attente d'une position…") else L("Lecture arrêtée."),
                 color = RlDim, fontSize = 14.sp)
             else {
                 Text("%.5f°  %.5f°".format(Locale.US, f.lat, f.lon), color = Pal.txt, fontSize = 20.sp,
                     fontFamily = FontFamily.Monospace)
                 Text("Locator ${Relais.locator(f.lat, f.lon)}", color = RlAmber, fontSize = 15.sp)
                 Text(buildString {
-                    append(if (f.gps) "GPS" else "Réseau")
-                    append(", précision ${f.accuracyM} m")
+                    append(if (f.gps) "GPS" else L("Réseau"))
+                    append(L(", précision {} m", f.accuracyM))
                     f.altM?.let { append(", altitude $it m") }
                 }, color = RlDim, fontSize = 13.sp)
                 Text(buildString {
                     f.speedKmh?.let { append("%.0f km/h".format(it)) }
-                    f.course?.let { append("  route $it°") }
+                    f.course?.let { append(L("  route {}°", it)) }
                     if (isNotEmpty()) append("  ·  ")
                     val age = ((now - f.at) / 1000).coerceAtLeast(0)
-                    append(if (age < 90) "il y a $age s" else "il y a ${age / 60} min")
+                    append(if (age < 90) L("il y a {} s", age) else L("il y a {} min", age / 60))
                 }, color = RlDim, fontSize = 13.sp)
             }
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Donner la position au poste", color = Pal.txt, fontSize = 16.sp)
-                Text("Pour les postes sans GPS (UV-5R Mini) : leur balise APRS part de là où est le téléphone. " +
-                     "Envoyée à chaque changement et toutes les 30 s, liaison connectée.",
+                Text(L("Donner la position au poste"), color = Pal.txt, fontSize = 16.sp)
+                Text(L("Pour les postes sans GPS (UV-5R Mini) : leur balise APRS part de là où est le téléphone. ") +
+                     L("Envoyée à chaque changement et toutes les 30 s, liaison connectée."),
                     color = RlDim, fontSize = 12.sp)
             }
             Switch(checked = send, enabled = posOn, onCheckedChange = { model.setPosSend(it) })
@@ -405,10 +405,10 @@ fun PositionScreen(model: MainViewModel) {
             val connected = ui.link == LinkState.Connected
             val ack = ui.posAck
             Text(when {
-                !connected -> "Liaison coupée : rien n'est envoyé."
-                fix == null -> "Pas encore de position à envoyer."
-                ack != 0L && now - ack < 90_000 -> "Le poste a pris la position (il y a ${((now - ack) / 1000).coerceAtLeast(0)} s)."
-                else -> "Le poste n'a pas accusé réception : son firmware ne connaît peut-être pas encore cette fonction."
+                !connected -> L("Liaison coupée : rien n'est envoyé.")
+                fix == null -> L("Pas encore de position à envoyer.")
+                ack != 0L && now - ack < 90_000 -> L("Le poste a pris la position (il y a {} s).", ((now - ack) / 1000).coerceAtLeast(0))
+                else -> L("Le poste n'a pas accusé réception : son firmware ne connaît peut-être pas encore cette fonction.")
             }, color = if (connected && ack != 0L && now - ack < 90_000) RlGreen else RlAmber, fontSize = 13.sp)
         }
     }

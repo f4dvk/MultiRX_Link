@@ -61,9 +61,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val nm = app.getSystemService(Context.NOTIFICATION_SERVICE)
             as android.app.NotificationManager
         nm.createNotificationChannel(
-            android.app.NotificationChannel("aprs", "Messages APRS",
+            android.app.NotificationChannel("aprs", L("Messages APRS"),
                 android.app.NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Messages APRS reçus par le poste"
+                description = L("Messages APRS reçus par le poste")
             })
         messages.onMessage = { m ->
             val open = android.app.PendingIntent.getActivity(app, 0,
@@ -71,7 +71,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 android.app.PendingIntent.FLAG_IMMUTABLE)
             val n = android.app.Notification.Builder(app, "aprs")
                 .setSmallIcon(android.R.drawable.stat_notify_chat)
-                .setContentTitle("APRS de ${m.src}")
+                .setContentTitle(L("APRS de {}", m.src))
                 .setContentText(m.text)
                 .setContentIntent(open)
                 .setAutoCancel(true)
@@ -274,7 +274,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { Picture.load(getApplication<Application>().contentResolver, uri) }.getOrNull()
             }
             if (bmp == null) {
-                _state.update { it.copy(step = Step.Failed("Cette photo ne peut pas être ouverte.")) }
+                _state.update { it.copy(step = Step.Failed(L("Cette photo ne peut pas être ouverte."))) }
                 return@launch
             }
             photo = bmp
@@ -349,10 +349,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 done = { secs, rate ->
                     prefs.edit().putInt("rate", rate).apply()
                     _state.update { it.copy(rate = rate) }
-                    "Image dans le poste.\n%d Ko en %.0f s : %d octets/s.".format(
+                    L("Image dans le poste.\n%d Ko en %.0f s : %d octets/s.").format(
                         (data.size + 512) / 1024, secs, rate)
                 },
-                cancelled = "Envoi annulé. L'ancienne image du poste est perdue : renvoyez une photo, ou remettez le logo (Image).")
+                cancelled = L("Envoi annulé. L'ancienne image du poste est perdue : renvoyez une photo, ou remettez le logo (Image)."))
         }
     }
 
@@ -386,20 +386,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }.getOrNull()
             }
             if (file == null) {
-                _ssb.value = Step.Failed("Ce fichier ne peut pas être lu.")
+                _ssb.value = Step.Failed(L("Ce fichier ne peut pas être lu."))
                 return@launch
             }
             val patch = withContext(Dispatchers.Default) { SsbPatch.extract(file) }
             if (patch == null) {
-                _ssb.value = Step.Failed("Pas de patch SSB dans ce fichier : choisissez le firmware Radtel " +
-                    "d'origine de votre poste (fichier .binX ou .BTF).")
+                _ssb.value = Step.Failed(L("Pas de patch SSB dans ce fichier : choisissez le firmware Radtel ") +
+                    L("d'origine de votre poste (fichier .binX ou .BTF)."))
                 return@launch
             }
             transfer(patch, Proto.FORMAT_SSB, Proto::ssbStatusText,
                 show = { _ssb.value = it },
-                done = { _, _ -> "Patch SSB installé dans le poste : l'USB et la LSB marchent, " +
-                    "et les mises à jour du firmware le gardent." },
-                cancelled = "Envoi annulé : le poste n'a plus de patch SSB, recommencez l'installation.")
+                done = { _, _ -> L("Patch SSB installé dans le poste : l'USB et la LSB marchent, ") +
+                    L("et les mises à jour du firmware le gardent.") },
+                cancelled = L("Envoi annulé : le poste n'a plus de patch SSB, recommencez l'installation."))
         }
     }
 
@@ -450,16 +450,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.step.busy || _ssb.value.busy || _satStep.value.busy) return
         val data = sats.table()
         if (data == null) {
-            _satStep.value = Step.Failed("Aucun satellite choisi, ou aucune fréquence.")
+            _satStep.value = Step.Failed(L("Aucun satellite choisi, ou aucune fréquence."))
             return
         }
         val n = data[5].toInt() and 0xFF
         satJob = viewModelScope.launch {
             transfer(data, Proto.FORMAT_SAT, Proto::satStatusText,
                 show = { _satStep.value = it },
-                done = { _, _ -> (if (auto) "Mise à jour automatique : " else "") +
-                    "$n satellites dans le poste (Modes → Satellites)." },
-                cancelled = "Envoi annulé : le poste n'a plus de satellites, renvoyez la table.")
+                done = { _, _ -> (if (auto) L("Mise à jour automatique : ") else "") +
+                    L("{} satellites dans le poste (Modes → Satellites).", n) },
+                cancelled = L("Envoi annulé : le poste n'a plus de satellites, renvoyez la table."))
         }
     }
 
@@ -497,17 +497,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         try {
             if (borrowed == null) {
                 messages.pause()
-                if (!link.bluetoothOn) throw TransferException("Le Bluetooth du téléphone est éteint.")
+                if (!link.bluetoothOn) throw TransferException(L("Le Bluetooth du téléphone est éteint."))
                 show(Step.Searching)
                 if (link.locationNeeded)
-                    throw TransferException("Activez la position du téléphone : sur cette version d'Android, la recherche Bluetooth ne voit rien sans elle.")
+                    throw TransferException(L("Activez la position du téléphone : sur cette version d'Android, la recherche Bluetooth ne voit rien sans elle."))
                 val device = link.find(want = messages.choice) ?: throw TransferException(when {
                     link.scanError != 0 ->
-                        "La recherche Bluetooth a échoué (code ${link.scanError}). Coupez puis rallumez le Bluetooth du téléphone."
+                        L("La recherche Bluetooth a échoué (code {}). Coupez puis rallumez le Bluetooth du téléphone.", link.scanError)
                     link.seen == 0 ->
-                        "Le téléphone ne voit aucun appareil Bluetooth : vérifiez l'autorisation « Appareils à proximité » de l'application."
+                        L("Le téléphone ne voit aucun appareil Bluetooth : vérifiez l'autorisation « Appareils à proximité » de l'application.")
                     else ->
-                        "Poste introuvable (${link.seen} autres appareils vus). Sur le poste : Service → BT → ON. Fermez aussi toute autre application connectée au poste."
+                        L("Poste introuvable ({} autres appareils vus). Sur le poste : Service → BT → ON. Fermez aussi toute autre application connectée au poste.", link.seen)
                 })
                 show(Step.Connecting)
                 link.connect(device)
@@ -543,9 +543,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             show(Step.Failed(cancelled))
             throw e
         } catch (e: TransferException) {
-            show(Step.Failed(e.message ?: "Échec de l'envoi."))
+            show(Step.Failed(e.message ?: L("Échec de l'envoi.")))
         } catch (e: Exception) {
-            show(Step.Failed("Échec de l'envoi : ${e.javaClass.simpleName}."))
+            show(Step.Failed(L("Échec de l'envoi : {}.", e.javaClass.simpleName)))
         } finally {
             activeTransfer = null
             if (borrowed != null) messages.endBorrow()

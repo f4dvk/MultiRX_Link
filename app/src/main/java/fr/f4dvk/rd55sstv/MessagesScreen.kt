@@ -69,21 +69,21 @@ fun MessagesScreen(model: MainViewModel) {
         Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Messages APRS", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Pal.txt)
+        Text(L("Messages APRS"), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Pal.txt)
 
         Text(
             when (val l = ui.link) {
-                LinkState.Off -> "Liaison coupée — bouton « Connexion » en haut, et Service → BT → ON sur le poste."
-                LinkState.Searching -> "Recherche du poste…"
-                LinkState.Connected -> "Liaison établie."
-                is LinkState.Lost -> "Liaison perdue (${l.reason}), nouvel essai…"
+                LinkState.Off -> L("Liaison coupée — bouton « Connexion » en haut, et Service → BT → ON sur le poste.")
+                LinkState.Searching -> L("Recherche du poste…")
+                LinkState.Connected -> L("Liaison établie.")
+                is LinkState.Lost -> L("Liaison perdue ({}), nouvel essai…", l.reason)
             },
             color = if (ui.link == LinkState.Connected) Green else Dim, fontSize = 13.sp)
 
         // état de l'ack, tenu par le poste (repoussé à chaque changement,
         // relu à chaque reconnexion)
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Panel).padding(12.dp)) {
-            Text("Dernier envoi", color = Pal.txt, fontWeight = FontWeight.SemiBold)
+            Text(L("Dernier envoi"), color = Pal.txt, fontWeight = FontWeight.SemiBold)
             Text(ui.ack.label, color = when (ui.ack.state) {
                 2 -> Green; 3 -> Red; 1 -> Orange; else -> Dim
             }, fontSize = 14.sp)
@@ -101,10 +101,10 @@ fun MessagesScreen(model: MainViewModel) {
             }
             OutlinedTextField(value = to, onValueChange = { v ->
                 to = v.uppercase().filter { it.isLetterOrDigit() || it == '-' }.take(9)
-            }, label = { Text("Destinataire (F1ABC-7)") }, singleLine = true,
+            }, label = { Text(L("Destinataire (F1ABC-7)")) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = text, onValueChange = { text = it.take(67) },
-                label = { Text("Texte (${text.length}/67)") },
+                label = { Text(L("Texte ({}/67)", text.length)) },
                 modifier = Modifier.fillMaxWidth())
             Button(onClick = {
                 model.rememberContact(to)
@@ -112,15 +112,15 @@ fun MessagesScreen(model: MainViewModel) {
                 text = ""           // le champ est libre dès l'envoi ; le texte reste dans l'historique
                 scope.launch { model.messages.sendMessage(to, t) }
             }, enabled = ui.link == LinkState.Connected && to.isNotBlank() && text.isNotBlank(),
-                modifier = Modifier.fillMaxWidth()) { Text("Envoyer le message") }
+                modifier = Modifier.fillMaxWidth()) { Text(L("Envoyer le message")) }
         }
 
         // messages envoyés d'ici, avec l'état de leur ack
         if (ui.sent.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("Envoyés", color = Pal.txt, fontWeight = FontWeight.SemiBold)
-                Text("tout effacer", color = Dim, fontSize = 12.sp,
+                Text(L("Envoyés"), color = Pal.txt, fontWeight = FontWeight.SemiBold)
+                Text(L("tout effacer"), color = Dim, fontSize = 12.sp,
                     modifier = Modifier.clickable { model.messages.clearSent() })
             }
             val fmtS = SimpleDateFormat("HH:mm", Locale.FRANCE)
@@ -145,7 +145,7 @@ fun MessagesScreen(model: MainViewModel) {
                         }, fontSize = 13.sp)
                         if (m.canResend) OutlinedButton(
                             onClick = { scope.launch { model.messages.resend(m) } },
-                            enabled = ui.link == LinkState.Connected) { Text("Renvoyer") }
+                            enabled = ui.link == LinkState.Connected) { Text(L("Renvoyer")) }
                     }
                 }
             }
@@ -155,14 +155,14 @@ fun MessagesScreen(model: MainViewModel) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("Reçus par le poste", color = Pal.txt, fontWeight = FontWeight.SemiBold)
+                Text(L("Reçus par le poste"), color = Pal.txt, fontWeight = FontWeight.SemiBold)
                 if (ui.received.isNotEmpty())
-                    Text("tout effacer", color = Dim, fontSize = 12.sp,
+                    Text(L("tout effacer"), color = Dim, fontSize = 12.sp,
                         modifier = Modifier.clickable { model.messages.clearReceived() })
             }
             if (ui.received.isEmpty())
-                Text("rien pour l'instant (les messages adressés à l'indicatif du poste " +
-                    "arrivent ici quand la liaison est établie)", color = Dim, fontSize = 12.sp)
+                Text(L("rien pour l'instant (les messages adressés à l'indicatif du poste ") +
+                    L("arrivent ici quand la liaison est établie)"), color = Dim, fontSize = 12.sp)
             val fmt = SimpleDateFormat("HH:mm", Locale.FRANCE)
             ui.received.forEachIndexed { i, m ->
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
@@ -171,7 +171,7 @@ fun MessagesScreen(model: MainViewModel) {
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(m.src, color = Blue, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(fmt.format(Date(m.at)) + if (m.no.isNotEmpty()) "  ack ${m.no} envoyé" else "",
+                            Text(fmt.format(Date(m.at)) + if (m.no.isNotEmpty()) L("  ack {} envoyé", m.no) else "",
                                 color = if (m.no.isNotEmpty()) Green else Dim, fontSize = 12.sp)
                             Text("  ✕", color = Dim, fontSize = 15.sp,
                                 modifier = Modifier.clickable { model.messages.removeReceived(m) }
@@ -183,8 +183,8 @@ fun MessagesScreen(model: MainViewModel) {
             }
         }
 
-        Text("Le poste acquitte lui-même les messages reçus et gère les relances et les ack " +
-            "des envois ; en cas de coupure Bluetooth, l'état est resynchronisé à la reconnexion.",
+        Text(L("Le poste acquitte lui-même les messages reçus et gère les relances et les ack ") +
+            L("des envois ; en cas de coupure Bluetooth, l'état est resynchronisé à la reconnexion."),
             color = Dim, fontSize = 12.sp)
     }
 }

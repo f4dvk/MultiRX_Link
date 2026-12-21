@@ -83,10 +83,10 @@ fun HfScreen(model: MainViewModel) {
             FilterChip(selected = view == 0, onClick = { pick = 0 },
                 label = { Text("FT8/FT4 (${hf.ft8.size})") }, colors = chipColors())
             FilterChip(selected = view == 1, onClick = { pick = 1 },
-                label = { Text("Texte") }, colors = chipColors())
+                label = { Text(L("Texte")) }, colors = chipColors())
             Spacer(Modifier.weight(1f))
             OutlinedButton(onClick = { model.messages.clearHf() },
-                enabled = hf.ft8.isNotEmpty() || hf.text.isNotEmpty()) { Text("Effacer") }
+                enabled = hf.ft8.isNotEmpty() || hf.text.isNotEmpty()) { Text(L("Effacer")) }
         }
         Spacer(Modifier.height(4.dp))
         if (view == 0) Ft8List(hf, ui.spots.size, onClearMap = { model.messages.clearSpots() })
@@ -103,29 +103,29 @@ private fun Header(hf: HfUi, connected: Boolean, oldFirmware: Boolean, noHf: Boo
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(HfPanel).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)) {
         when {
-            !connected -> Text("Connectez la liaison (bouton en haut).", color = HfDim, fontSize = 14.sp)
-            noHf -> Text("Ce poste n'a pas de récepteur HF.",
+            !connected -> Text(L("Connectez la liaison (bouton en haut)."), color = HfDim, fontSize = 14.sp)
+            noHf -> Text(L("Ce poste n'a pas de récepteur HF."),
                 color = HfAmber, fontSize = 14.sp)
-            oldFirmware -> Text("Le firmware du poste ne connaît pas encore cet écran.",
+            oldFirmware -> Text(L("Le firmware du poste ne connaît pas encore cet écran."),
                 color = HfAmber, fontSize = 14.sp)
             !hf.open -> {
-                Text("Écran HF fermé sur le poste", color = HfAmber, fontSize = 15.sp,
+                Text(L("Écran HF fermé sur le poste"), color = HfAmber, fontSize = 15.sp,
                     fontWeight = FontWeight.Bold)
-                Text("Sur le poste : Modes → HF, puis la touche 3 pour choisir le décodeur " +
+                Text(L("Sur le poste : Modes → HF, puis la touche 3 pour choisir le décodeur ") +
                     "(FT8, FT4, SSTV, CW, RTTY, APRS).", color = HfDim, fontSize = 12.sp)
             }
             else -> {
                 Row(verticalAlignment = Alignment.Bottom) {
-                    Text("%,.2f".format(Locale.FRANCE, hf.hz / 1000.0), color = Pal.txt,
+                    Text("%,.2f".format(Lang.locale, hf.hz / 1000.0), color = Pal.txt,
                         fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     Text(" kHz  ", color = HfDim, fontSize = 13.sp)
                     Text(hf.modeName, color = HfBlue, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 val dec = when (hf.dec) {
-                    0 -> "aucun décodeur (touche 3 du poste)"
-                    1, 5 -> hf.decName + " · horloge " + when (hf.clock) {
-                        2 -> "GPS"; 1 -> "manuelle"; else -> "à régler (0 sur un créneau :00 :15 :30 :45)" }
-                    2 -> "SSTV : l'image arrive dans l'onglet RX SSTV"
+                    0 -> L("aucun décodeur (touche 3 du poste)")
+                    1, 5 -> hf.decName + L(" · horloge ") + when (hf.clock) {
+                        2 -> "GPS"; 1 -> L("manuelle"); else -> L("à régler (0 sur un créneau :00 :15 :30 :45)") }
+                    2 -> L("SSTV : l'image arrive dans l'onglet RX SSTV")
                     else -> hf.decName + if (hf.status.isNotBlank()) " · " + hf.status else ""
                 }
                 Text(dec, color = if (hf.dec == 0) HfDim else HfGreen, fontSize = 13.sp)
@@ -140,16 +140,16 @@ private fun Ft8List(hf: HfUi, spots: Int, onClearMap: () -> Unit) {
         timeZone = java.util.TimeZone.getTimeZone("UTC") } }
     val local = remember { SimpleDateFormat("HH:mm:ss", Locale.FRANCE) }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (spots == 0) "Les locators entendus vont sur la carte."
-             else "$spots station(s) FT8/FT4 sur la carte",
+        Text(if (spots == 0) L("Les locators entendus vont sur la carte.")
+             else L("{} station(s) FT8/FT4 sur la carte", spots),
             color = HfDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
         if (spots > 0)
-            OutlinedButton(onClick = onClearMap) { Text("Vider la carte", fontSize = 12.sp) }
+            OutlinedButton(onClick = onClearMap) { Text(L("Vider la carte"), fontSize = 12.sp) }
     }
     Spacer(Modifier.height(4.dp))
     if (hf.ft8.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Aucun message FT8 / FT4 pour l'instant.", color = HfDim, fontSize = 14.sp)
+            Text(L("Aucun message FT8 / FT4 pour l'instant."), color = HfDim, fontSize = 14.sp)
         }
         return
     }
@@ -186,7 +186,7 @@ private fun TextConsole(hf: HfUi) {
     Box(Modifier.fillMaxSize().padding(bottom = 8.dp).clip(RoundedCornerShape(8.dp))
         .background(Pal.bg).padding(10.dp)) {
         if (hf.text.isBlank())
-            Text("Le texte décodé par le poste (CW, RTTY, trames APRS) s'affiche ici.",
+            Text(L("Le texte décodé par le poste (CW, RTTY, trames APRS) s'affiche ici."),
                 color = HfDim, fontSize = 13.sp)
         else
             Text(hf.text, color = HfGreen, fontFamily = FontFamily.Monospace, fontSize = 15.sp,

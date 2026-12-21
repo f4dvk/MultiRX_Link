@@ -156,7 +156,7 @@ internal fun FreqPad(onDismiss: () -> Unit, onApply: (Long) -> Unit) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        title = { Text("Nouvelle fréquence", color = Pal.txt, fontSize = 17.sp) },
+        title = { Text(L("Nouvelle fréquence"), color = Pal.txt, fontSize = 17.sp) },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.fillMaxWidth()) {
@@ -187,9 +187,9 @@ internal fun FreqPad(onDismiss: () -> Unit, onApply: (Long) -> Unit) {
         },
         confirmButton = {
             Button(onClick = { onApply(Math.round(mhz!! * 1_000_000)) }, enabled = ok,
-                colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text("Régler") }
+                colors = ButtonDefaults.buttonColors(containerColor = Blue)) { Text(L("Régler")) }
         },
-        dismissButton = { OutlinedButton(onClick = onDismiss) { Text("Annuler") } })
+        dismissButton = { OutlinedButton(onClick = onDismiss) { Text(L("Annuler")) } })
 }
 
 /** Chips : le réglage en cours du poste ressort en vert (comme « Connecté »). */
@@ -222,7 +222,7 @@ fun DecodeScreen(model: MainViewModel) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 androidx.compose.material3.OutlinedTextField(
                     value = freqText, onValueChange = { freqText = it },
-                    label = { Text("Fréquence (MHz)", fontSize = 12.sp) },
+                    label = { Text(L("Fréquence (MHz)"), fontSize = 12.sp) },
                     placeholder = { Text("144.800") },
                     singleLine = true, enabled = connected,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
@@ -239,7 +239,7 @@ fun DecodeScreen(model: MainViewModel) {
                     },
                     enabled = connected && freqText.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
-                    Text("Régler")
+                    Text(L("Régler"))
                 }
             }
             // réception du canal FM : modulation et largeur (valable aussi
@@ -270,8 +270,8 @@ fun DecodeScreen(model: MainViewModel) {
         }
 
         Spacer(Modifier.height(8.dp))
-        Text("Le poste décode, l'appli affiche. Choisir un mode bascule le poste " +
-            "(écran compris).", color = Dim, fontSize = 12.sp)
+        Text(L("Le poste décode, l'appli affiche. Choisir un mode bascule le poste ") +
+            L("(écran compris)."), color = Dim, fontSize = 12.sp)
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth().horizontalScrollRow(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -288,15 +288,15 @@ fun DecodeScreen(model: MainViewModel) {
             Text(ui.note, color = Pal.bad, fontSize = 12.sp)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("%d trame(s)".format(ui.decoded.size), color = Dim, fontSize = 12.sp,
+            Text(L("%d trame(s)").format(ui.decoded.size), color = Dim, fontSize = 12.sp,
                 modifier = Modifier.weight(1f))
             OutlinedButton(onClick = { model.messages.clearDecoded() },
-                enabled = ui.decoded.isNotEmpty()) { Text("Effacer") }
+                enabled = ui.decoded.isNotEmpty()) { Text(L("Effacer")) }
         }
         if (ui.decoded.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(if (connected) "En attente de trames décodées…"
-                     else "Connectez la liaison (bouton en haut).",
+                Text(if (connected) L("En attente de trames décodées…")
+                     else L("Connectez la liaison (bouton en haut)."),
                     color = Dim, fontSize = 14.sp)
             }
         } else LazyColumn(Modifier.fillMaxSize(),
@@ -326,7 +326,7 @@ private fun DecCard(e: DecEntry, fmt: java.text.SimpleDateFormat) {
                 fontFamily = FontFamily.Monospace,
                 fontWeight = if (l.color == 1) FontWeight.Bold else FontWeight.Normal)
         }
-        if (e.hasGeo) Text("à %.1f km, cap %d°".format(e.distM / 1000.0, e.brg),
+        if (e.hasGeo) Text(L("à %.1f km, cap %d°").format(e.distM / 1000.0, e.brg),
             color = Pal.acc, fontSize = 12.sp)
     }
 }
@@ -363,59 +363,59 @@ fun SstvRxScreen(model: MainViewModel) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Spacer(Modifier.height(2.dp))
-        Text("Réception SSTV du poste", color = Pal.txt, fontSize = 18.sp,
+        Text(L("Réception SSTV du poste"), color = Pal.txt, fontSize = 18.sp,
             fontWeight = FontWeight.Bold)
         val shown = full ?: bmp
         val ratio = if (full != null) ui.sstv.shotW.toFloat() / ui.sstv.shotH else 160f / 128f
         Box(Modifier.fillMaxWidth().aspectRatio(ratio)
             .clip(RoundedCornerShape(10.dp)).background(Panel),
             contentAlignment = Alignment.Center) {
-            if (shown != null) Image(shown.asImageBitmap(), "Image SSTV reçue par le poste",
+            if (shown != null) Image(shown.asImageBitmap(), L("Image SSTV reçue par le poste"),
                 Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds,
                 filterQuality = FilterQuality.Medium)
-            else Text(if (connected) "Aucune image chez le poste" else "Liaison coupée",
+            else Text(if (connected) L("Aucune image chez le poste") else L("Liaison coupée"),
                 color = Dim)
         }
         if (ui.sstv.shotPct >= 0) {
-            Text("Transfert de l'image entière ${ui.sstv.shotPct} % " +
+            Text(L("Transfert de l'image entière {} % ", ui.sstv.shotPct) +
                  "(${ui.sstv.shotW} x ${ui.sstv.shotH})", color = Orange,
                 fontWeight = FontWeight.SemiBold)
             LinearProgressIndicator(progress = { ui.sstv.shotPct / 100f },
                 modifier = Modifier.fillMaxWidth().height(6.dp))
         } else if (full != null) {
-            Text("Image entière ${ui.sstv.shotW} x ${ui.sstv.shotH} " +
+            Text(L("Image entière {} x {} ", ui.sstv.shotW, ui.sstv.shotH) +
                  (if (ui.sstv.shotMode.isNotBlank()) "(${ui.sstv.shotMode}) " else "") +
-                 "— rangée dans Images/MultiRX", color = Pal.ok, fontSize = 12.sp)
+                 L("— rangée dans Images/MultiRX"), color = Pal.ok, fontSize = 12.sp)
         }
         when (ui.sstv.state) {
             1 -> {
-                Text("Réception ${ui.sstv.mode}  ligne ${ui.sstv.srcLine}/${ui.sstv.srcHeight}",
+                Text(L("Réception {}  ligne {}/{}", ui.sstv.mode, ui.sstv.srcLine, ui.sstv.srcHeight),
                     color = Orange, fontWeight = FontWeight.SemiBold)
                 if (ui.sstv.srcHeight > 0)
                     LinearProgressIndicator(
                         progress = { ui.sstv.srcLine.toFloat() / ui.sstv.srcHeight },
                         modifier = Modifier.fillMaxWidth().height(6.dp))
             }
-            2 -> Text("Image complète (${ui.sstv.mode}) — ${ui.sstv.images} reçue(s)",
+            2 -> Text(L("Image complète ({}) — {} reçue(s)", ui.sstv.mode, ui.sstv.images),
                 color = Pal.ok)
-            else -> Text("Mettez le poste en mode SSTV (ci-dessous) pour recevoir.",
+            else -> Text(L("Mettez le poste en mode SSTV (ci-dessous) pour recevoir."),
                 color = Dim, fontSize = 12.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { scope.launch { model.messages.setMode(4) } },  // DEC_SSTV
                 enabled = connected && ui.status.kind != 4,
                 colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
-                Text("Mode SSTV sur le poste")
+                Text(L("Mode SSTV sur le poste"))
             }
             OutlinedButton(onClick = { scope.launch { model.messages.setMode(0xFF) } },
-                enabled = connected && ui.status.kind != 0xFF) { Text("Retour FM") }
+                enabled = connected && ui.status.kind != 0xFF) { Text(L("Retour FM")) }
         }
 
         Spacer(Modifier.height(4.dp))
-        Text("Émettre la photo du poste", color = Pal.txt, fontSize = 16.sp,
+        Text(L("Émettre la photo du poste"), color = Pal.txt, fontSize = 16.sp,
             fontWeight = FontWeight.Bold)
-        Text("La photo émise est celle envoyée par l'onglet Photo ; le poste doit être " +
-            "en FM, sur la bonne fréquence.", color = Dim, fontSize = 12.sp)
+        Text(L("La photo émise est celle envoyée par l'onglet Photo ; le poste doit être ") +
+            L("en FM, sur la bonne fréquence."), color = Dim, fontSize = 12.sp)
         var txMode by remember { androidx.compose.runtime.mutableIntStateOf(1) }
         val modes = listOf("Scottie 1", "Martin 1", "PD90", "PD120", "Robot 36")
         Row(Modifier.fillMaxWidth().horizontalScrollRow(),
@@ -428,10 +428,10 @@ fun SstvRxScreen(model: MainViewModel) {
         if (ui.status.sstvTx) {
             LinearProgressIndicator(progress = { ui.status.sstvPct / 100f },
                 modifier = Modifier.fillMaxWidth().height(8.dp))
-            Text("Émission ${ui.status.sstvPct} %", color = Orange,
+            Text(L("Émission {} %", ui.status.sstvPct), color = Orange,
                 fontWeight = FontWeight.SemiBold)
             OutlinedButton(onClick = { scope.launch { model.messages.sstvStop() } },
-                modifier = Modifier.fillMaxWidth()) { Text("Arrêter l'émission") }
+                modifier = Modifier.fillMaxWidth()) { Text(L("Arrêter l'émission")) }
         } else {
             Button(onClick = { scope.launch {
                     // télécommande : si le poste est dans un mode décodeur, on
@@ -445,13 +445,13 @@ fun SstvRxScreen(model: MainViewModel) {
                 enabled = connected,
                 colors = ButtonDefaults.buttonColors(containerColor = Orange),
                 modifier = Modifier.fillMaxWidth().height(48.dp)) {
-                Text("Émettre maintenant", fontWeight = FontWeight.Bold)
+                Text(L("Émettre maintenant"), fontWeight = FontWeight.Bold)
             }
             when (ui.status.sstvState) {
-                2 -> Text("Dernière image : envoyée.", color = Pal.ok, fontSize = 12.sp)
-                3 -> Text("Dernière émission arrêtée.", color = Dim, fontSize = 12.sp)
-                4 -> Text("Émission interdite sur cette fréquence.", color = Pal.bad, fontSize = 12.sp)
-                5 -> Text("Échec de la dernière émission.", color = Pal.bad, fontSize = 12.sp)
+                2 -> Text(L("Dernière image : envoyée."), color = Pal.ok, fontSize = 12.sp)
+                3 -> Text(L("Dernière émission arrêtée."), color = Dim, fontSize = 12.sp)
+                4 -> Text(L("Émission interdite sur cette fréquence."), color = Pal.bad, fontSize = 12.sp)
+                5 -> Text(L("Échec de la dernière émission."), color = Pal.bad, fontSize = 12.sp)
             }
         }
         if (ui.note.isNotEmpty()) Text(ui.note, color = Pal.bad, fontSize = 12.sp)
@@ -465,7 +465,7 @@ private fun Modifier.horizontalScrollRow(): Modifier =
 
 /** Le nom d'un modèle annoncé, pour le dialogue d'étiquette. */
 private fun nameOfModel(m: Int): String = when (m) {
-    1 -> "RD-55 Pro"; 2 -> "RT-950"; 3 -> "UV-5R Mini"; 4 -> "RM-08"; else -> "inconnu"
+    1 -> "RD-55 Pro"; 2 -> "RT-950"; 3 -> "UV-5R Mini"; 4 -> "RM-08"; else -> L("inconnu")
 }
 
 /**
@@ -488,24 +488,24 @@ internal fun RenameRadio(
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Panel,
-        title = { Text("Nom de ce poste", color = Pal.txt, fontSize = 17.sp) },
+        title = { Text(L("Nom de ce poste"), color = Pal.txt, fontSize = 17.sp) },
         text = {
             Column {
-                Text("${radio.modelName} · adresse ${radio.address}",
+                Text(L("{} · adresse {}", radio.modelName, radio.address),
                     color = Dim, fontSize = 12.sp)
                 Spacer(Modifier.height(10.dp))
                 androidx.compose.material3.OutlinedTextField(
                     value = s, onValueChange = { s = it.take(24) },
                     singleLine = true,
-                    label = { Text("Étiquette (vide = le modèle)", fontSize = 12.sp) },
+                    label = { Text(L("Étiquette (vide = le modèle)"), fontSize = 12.sp) },
                     modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(12.dp))
                 /* Deux postes peuvent annoncer le même modèle : si celui-ci
                  * est faux (un RM-08 pris pour un RT-950, ou l'inverse), il
                  * se corrige ici et l'appli s'y tient. */
-                Text("Modèle", color = Dim, fontSize = 12.sp)
+                Text(L("Modèle"), color = Dim, fontSize = 12.sp)
                 Column {
-                    listOf(0 to "Celui qu'il annonce (${nameOfModel(radio.model)})",
+                    listOf(0 to L("Celui qu'il annonce ({})", nameOfModel(radio.model)),
                            2 to "RT-950", 4 to "RM-08",
                            1 to "RD-55 Pro", 3 to "UV-5R Mini").forEach { (v, lbl) ->
                         Row(verticalAlignment = Alignment.CenterVertically,
@@ -522,12 +522,12 @@ internal fun RenameRadio(
         },
         confirmButton = {
             androidx.compose.material3.TextButton(onClick = { onApply(s, m) }) {
-                Text("Enregistrer", color = Orange)
+                Text(L("Enregistrer"), color = Orange)
             }
         },
         dismissButton = {
             androidx.compose.material3.TextButton(onClick = onForget) {
-                Text("Oublier ce poste", color = Dim)
+                Text(L("Oublier ce poste"), color = Dim)
             }
         })
 }
