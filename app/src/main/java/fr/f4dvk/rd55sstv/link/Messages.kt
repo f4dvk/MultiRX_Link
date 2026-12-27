@@ -113,7 +113,7 @@ data class RadioStatus(
     val sstvState: Int = 0,       // enum sstvSendState
     val sstvPct: Int = 0,
     val rxMode: Int = 0xFF,       // canal FM : b0-1 FM/DISC/AM, b4 narrow ; FF sinon
-    val model: Int = 1,           // 1 = RD-55 Pro, 2 = poste à trois VFO, 3 = UV-5R Mini, 4 = RM-08 (deux VFO)
+    val model: Int = 1,           // 1 = RD-55 Pro, 2 = poste à trois VFO, 3 = UV-5R Mini, 4 = RM-08 (deux VFO), 5 = Retevis HA2
     val ssb: Int = -1,            // patch SSB : 0 absent, 1 en mémoire, 2 dans le firmware ; -1 firmware ancien
     val sats: Int = -1,           // satellites dans le poste ; -1 firmware sans satellites
     val satMade: Long = 0,        // date de cette table (s UTC), celle que l'appli lui a donnée
@@ -134,10 +134,10 @@ data class RadioStatus(
     val hfOpen: Boolean get() = hf >= 0 && (hf and 0x80) != 0
 
     /** Nom du poste connecté, pour le titre de l'appli. */
-    val modelName: String get() = when (model) { 4 -> "RM-08"; 2 -> "RT-950"; 3 -> "UV-5R Mini"; else -> "RD-55" }
+    val modelName: String get() = when (model) { 5 -> "HA2"; 4 -> "RM-08"; 2 -> "RT-950"; 3 -> "UV-5R Mini"; else -> "RD-55" }
 
     /** Nombre de VFO à l'écran du poste : deux sur le RM-08. */
-    val vfoCount: Int get() = if (model == 4) 2 else 3
+    val vfoCount: Int get() = if (model == 4 || model == 5) 2 else 3
 
     /** Le RM-08 ne mesure pas sa tension d'alimentation au-delà de 12 V : non affichée
      *  (les autres postes la donnent). */
@@ -145,7 +145,7 @@ data class RadioStatus(
 
     /** Un RM-08 a répondu sur cette liaison : ses onglets propres (Canaux,
      *  Satellites, HF) s'affichent. Remis à zéro quand on coupe la liaison. */
-    val isMultiRx: Boolean get() = at != 0L && (model == 2 || model == 4)
+    val isMultiRx: Boolean get() = at != 0L && (model == 2 || model == 4 || model == 5)
 
     val modulation: Int get() = rxMode and 0x03      // 0 FM, 1 DISC, 2 AM
     val narrow: Boolean get() = (rxMode and 0x10) != 0
@@ -212,6 +212,7 @@ data class RadioPanel(
     val rssi: Int = 0,
     val stepHz: Long = 0,
     val vfo: List<PanelVfo> = emptyList(),
+    val rxVfo: Int = -1,          // VFO qui reçoit (-1 non dit : le VFO en service)
     val scanVfo: Int = -1,        // VFO qui balaie (-1 aucun), son rang et le nombre de canaux cochés
     val scanAt: Int = 0,
     val scanN: Int = 0,
@@ -1151,7 +1152,7 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                     name = String(p, o + 13, 12, Charsets.ISO_8859_1).substringBefore('\u0000').trim())
             }
             _state.update { it.copy(panel = RadioPanel(
-                active = u8(0).coerceIn(0, 2), status = u8(1), dual = u8(2) and 1 != 0,
+                active = u8(0).coerceIn(0, 2), status = u8(1), dual = u8(2) and 1 != 0, rxVfo = ((u8(2) shr 4) and 3) - 1,
                 sql = u8(3), vbat = u16(4), charge = u8(6), rssi = u16(7).toShort().toInt(),
                 stepHz = u32(9), vfo = vfos,
                 scanVfo = if (p.size >= 91 && u8(88) <= 2) u8(88) else -1,

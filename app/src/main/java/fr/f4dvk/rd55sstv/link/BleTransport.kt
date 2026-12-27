@@ -28,7 +28,8 @@ enum class RadioChoice(val label: String) {
     ANY("Premier poste trouvé"),
     RD55("RD-55 Pro"),
     WALKIE("RT-950 / RM-08"),
-    MINI("UV-5R Mini / autre");
+    MINI("UV-5R Mini / autre"),
+    HA2("Retevis HA2");
 
     companion object {
         /**
@@ -41,6 +42,7 @@ enum class RadioChoice(val label: String) {
             name == BleTransport.NAME || raw.contains(BleTransport.NAME) -> RD55
             name.equals(BleTransport.NAME_WALKIE, ignoreCase = true) ||
                 raw.contains(BleTransport.NAME_WALKIE, ignoreCase = true) -> WALKIE
+            name?.startsWith(BleTransport.NAME_HA2) == true || raw.contains(BleTransport.NAME_HA2) -> HA2
             else -> MINI
         }
     }
@@ -58,6 +60,11 @@ class BleTransport(private val context: Context) : Transport {
     companion object {
         const val NAME = "WX_UART2BLE"
         const val NAME_WALKIE = "walkie-talkie"
+        /** Le module du HA2 : il s'annonce en basse consommation sous ce nom,
+         *  mais ses données passent par le port série du Bluetooth classique
+         *  (« Ailunce HA2(BT) », adresse voisine). */
+        const val NAME_HA2 = "Ailunce HA2"
+        val SPP: UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
         val SERVICE: UUID = UUID.fromString("0000ffe0-0000-1000-8000-00805f9b34fb")
         val DATA: UUID = UUID.fromString("0000ffe1-0000-1000-8000-00805f9b34fb")
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
@@ -142,6 +149,7 @@ class BleTransport(private val context: Context) : Transport {
                 // ou par son service
                 val raw = result.scanRecord?.bytes?.let { String(it, Charsets.ISO_8859_1) } ?: ""
                 if (name == NAME || raw.contains(NAME) || name.equals(NAME_WALKIE, ignoreCase = true) ||
+                    name?.startsWith(NAME_HA2) == true || raw.contains(NAME_HA2) ||
                     uuids.contains(ParcelUuid(SERVICE))) {
                     synchronized(candidates) {
                         candidates[result.device.address] = name ?: ""
@@ -234,6 +242,7 @@ class BleTransport(private val context: Context) : Transport {
      * souvent la premiere connexion (code 133) : trois essais.
      */
     suspend fun connect(first: BluetoothDevice, again: (suspend () -> BluetoothDevice?)? = null) {
+        if (kind == RadioChoice.HA2) { connectSerial(first); return }
         var g: BluetoothGatt? = null
         var why = ""
         var device = first
@@ -296,6 +305,58 @@ class BleTransport(private val context: Context) : Transport {
         established = true
         delay(300)          // le temps que l'intervalle de connexion court soit en place
         runCatching { speedUp(link) }
+    }
+
+    private var socket: android.bluetooth.BluetoothSocket? = null
+
+    /**
+     * HA2 : le port série du Bluetooth classique. L'annonce basse consommation
+     * ne sert qu'à savoir que le poste est là ; l'appareil classique est celui
+     * déjà associé au téléphone sous le nom du poste, sinon l'adresse de
+     * l'annonce plus deux (ce que montre le module : …:10 en basse
+     * consommation, …:12 en classique).
+     */
+    private suspend fun connectSerial(le: BluetoothDevice) {
+        val ad = adapter ?: throw TransferException(L("Bluetooth du téléphone éteint"))
+        val stem = le.address.substring(0, 14)
+        val paired = runCatching { ad.bondedDevices }.getOrNull()?.firstOrNull {
+            it.address.startsWith(stem) && it.address != le.address }
+        val guess = runCatching {
+            val last = (le.address.substring(15).toInt(16) + 2) and 0xFF
+            ad.getRemoteDevice(stem + ":" + "%02X".format(last))
+        }.getOrNull()
+        var why = ""
+        for (dev in listOfNotNull(paired, guess)) {
+            for (attempt in 1..2) {
+                val s = runCatching { dev.createInsecureRfcommSocketToServiceRecord(SPP) }.getOrNull() ?: break
+                runCatching { ad.cancelDiscovery() }
+                val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { s.connect() }.onFailure { why = it.message ?: "" }.isSuccess
+                }
+                if (ok) { socket = s; break }
+                runCatching { s.close() }
+                delay(700)
+            }
+            if (socket != null) break
+        }
+        val s = socket ?: throw TransferException(L("Connexion Bluetooth au poste impossible ({}).", why))
+        chunk = Proto.MAX_WRITE
+        mtu = chunk + 3
+        established = true
+        Thread {
+            val buf = ByteArray(1024)
+            try {
+                val input = s.inputStream
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    if (n > 0) incoming.trySend(buf.copyOf(n))
+                }
+            } catch (_: Exception) { }
+            closed = true
+            incoming.close()
+        }.apply { isDaemon = true }.start()
+        delay(1200)         // le poste passe son module en mode données
     }
 
     /** Vrai quand le module du poste a ete passe a 115200 bauds. */
@@ -363,6 +424,13 @@ class BleTransport(private val context: Context) : Transport {
     override suspend fun write(bytes: ByteArray) = writing.lock().let { try { writeOne(bytes) } finally { writing.unlock() } }
 
     private suspend fun writeOne(bytes: ByteArray) {
+        socket?.let { s ->
+            if (closed) throw TransferException(L("La liaison Bluetooth s'est coupée."))
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { s.outputStream.write(bytes); s.outputStream.flush() }
+            }.onFailure { throw TransferException(L("Écriture Bluetooth impossible.")) }
+            return
+        }
         val g = gatt ?: throw TransferException(L("Liaison Bluetooth fermée."))
         val c = char ?: throw TransferException(L("Liaison Bluetooth fermée."))
         var o = 0
@@ -394,6 +462,8 @@ class BleTransport(private val context: Context) : Transport {
 
     fun close() {
         closed = true
+        runCatching { socket?.close() }
+        socket = null
         runCatching { gatt?.disconnect() }
         runCatching { gatt?.close() }
         gatt = null

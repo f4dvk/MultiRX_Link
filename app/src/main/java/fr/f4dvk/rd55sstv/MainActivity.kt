@@ -205,7 +205,7 @@ private fun Tabs(model: MainViewModel, first: Int = -1) {
             val multi = linkUi.status.isMultiRx
             val hasChannels = linkUi.channels.count >= 0
             val shown = AllTabs.filter { (id, _) ->
-                (multi || id !in ExtraTabs) && (hasChannels || id != ChannelsTab) }
+                (multi || id !in ExtraTabs) && (id != 12 || linkUi.status.model != 5) && (hasChannels || id != ChannelsTab) }
                 .sortedWith(TabOrder)
             Column(Modifier.padding(end = 4.dp)) {
                 Text(tabTitle(tab), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Pal.txt, maxLines = 1)
@@ -372,7 +372,7 @@ private fun Tabs(model: MainViewModel, first: Int = -1) {
         }
         // un volet qui n'existe pas sur le poste connecté laisse la place à l'écran
         val multi = linkUi.status.isMultiRx
-        val gone = (!multi && tab in ExtraTabs) || (tab == ChannelsTab && linkUi.channels.count < 0)
+        val gone = (!multi && tab in ExtraTabs) || (tab == 12 && linkUi.status.model == 5) || (tab == ChannelsTab && linkUi.channels.count < 0)
         androidx.compose.runtime.LaunchedEffect(gone) { if (gone) tab = 9 }
         // clipToBounds : la carte (vue Android) ne doit jamais peindre
         // par-dessus les onglets
@@ -382,7 +382,7 @@ private fun Tabs(model: MainViewModel, first: Int = -1) {
                 tab = 1
             }
             when (if (gone) 9 else tab) {
-                PlusTab -> PlusScreen(AllTabs.filter { (id, _) -> (multi || id !in ExtraTabs) &&
+                PlusTab -> PlusScreen(AllTabs.filter { (id, _) -> (multi || id !in ExtraTabs) && (id != 12 || linkUi.status.model != 5) &&
                     (linkUi.channels.count >= 0 || id != ChannelsTab) }, tab) { tab = it }
                 SettingsTab -> SettingsScreen()
                 0 -> Screen(model)

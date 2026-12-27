@@ -465,7 +465,7 @@ private fun Modifier.horizontalScrollRow(): Modifier =
 
 /** Le nom d'un modèle annoncé, pour le dialogue d'étiquette. */
 private fun nameOfModel(m: Int): String = when (m) {
-    1 -> "RD-55 Pro"; 2 -> "RT-950"; 3 -> "UV-5R Mini"; 4 -> "RM-08"; else -> L("inconnu")
+    1 -> "RD-55 Pro"; 2 -> "RT-950"; 3 -> "UV-5R Mini"; 4 -> "RM-08"; 5 -> "Retevis HA2"; else -> L("inconnu")
 }
 
 /**
@@ -507,7 +507,7 @@ internal fun RenameRadio(
                 Column {
                     listOf(0 to L("Celui qu'il annonce ({})", nameOfModel(radio.model)),
                            2 to "RT-950", 4 to "RM-08",
-                           1 to "RD-55 Pro", 3 to "UV-5R Mini").forEach { (v, lbl) ->
+                           1 to "RD-55 Pro", 3 to "UV-5R Mini", 5 to "Retevis HA2").forEach { (v, lbl) ->
                         Row(verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier.fillMaxWidth().clickable { m = v }
                                 .padding(vertical = 3.dp)) {

@@ -340,6 +340,10 @@ fun RadioScreen(model: MainViewModel) {
                             Text("PWR ${v.power}", color = ScrLabel, fontSize = 12.sp)
                             if (panel.dual) Text("2 RX", color = ScrMagenta, fontSize = 12.sp)
                         }
+                    }
+                    // S-mètre sous le VFO qui reçoit (double veille), sinon sous le VFO en service
+                    val rxHere = if (hasPanel && panel.status == 1 && panel.rxVfo in panel.vfo.indices) i == panel.rxVfo else act
+                    if (rxHere) {
                         // S-mètre : rien squelch fermé, comme sur le poste
                         val open = fresh && (!hasPanel || panel.status != 0)
                         val rssi = if (hasPanel) panel.rssi else st.rssi
@@ -368,7 +372,7 @@ fun RadioScreen(model: MainViewModel) {
             }
             Spacer(Modifier.height(6.dp))
         }
-        if (st.model == 4) {
+        if (st.model == 4 || st.model == 5) {
             PttTile(model, connected && fresh && !inDecoder)
             Spacer(Modifier.height(8.dp))
         }
@@ -381,7 +385,7 @@ fun RadioScreen(model: MainViewModel) {
         // le patch SSB du récepteur HF
         if (st.isMultiRx) {
             Spacer(Modifier.height(14.dp))
-            SsbCard(model, connected, st.ssb)
+            if (st.model != 5) SsbCard(model, connected, st.ssb)   // HA2 : pas de récepteur HF, pas de patch
         }
     }
 
@@ -415,7 +419,7 @@ fun RadioScreen(model: MainViewModel) {
                     val scanHere = ui.panel.scanVfo == meVfo
                     val marked = ui.channels.items.values.count { it.scan }
                     val isAprsVfo = ui.panel.vfo.getOrNull(meVfo)?.aprs == true
-                    Button(onClick = { mem = false; scope.launch { model.messages.scan(!scanHere, meVfo) } },
+                    if (st.model != 5) Button(onClick = { mem = false; scope.launch { model.messages.scan(!scanHere, meVfo) } },
                         enabled = scanHere || (!isAprsVfo && marked > 0),
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(
@@ -476,7 +480,7 @@ fun RadioScreen(model: MainViewModel) {
                 if (st.vfoDec >= 0 && st.twoVfo && hasPanel && vfo in 0..1) {
                     Text(L("Décodeur sur le VFO {}", "AB"[vfo]), color = ScrLabel, fontSize = 12.sp)
                     val curIdx = if (st.vfoDecVfo == vfo) st.vfoDecIdx else -1
-                    (listOf(L("Aucun")) + RadioStatus.VFO_DECODERS).chunked(4).forEachIndexed { row, names ->
+                    (listOf(L("Aucun")) + (if (st.model == 5) RadioStatus.VFO_DECODERS.take(1) else RadioStatus.VFO_DECODERS)).chunked(4).forEachIndexed { row, names ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             names.forEachIndexed { j, name ->
                                 val idx = row * 4 + j - 1

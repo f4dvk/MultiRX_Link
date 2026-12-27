@@ -432,7 +432,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             messages.state.collect { ui ->
                 val st = ui.status
-                if (ui.link != LinkState.Connected || st.model != 2 || st.sats < 0 || st.at == 0L) return@collect
+                if (ui.link != LinkState.Connected || (st.model != 2 && st.model != 5) || st.sats < 0 || st.at == 0L) return@collect
                 val s = sats.ui.value
                 val now = System.currentTimeMillis()
                 if (s.auto && !s.downloading && s.selected > 0 && st.satMade != s.made &&

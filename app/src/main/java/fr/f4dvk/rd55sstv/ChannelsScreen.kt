@@ -219,14 +219,14 @@ private fun TonePicker(label: String, value: Int, onPick: (Int) -> Unit) {
 @Composable
 internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemChannel) -> Unit,
                            onDelete: () -> Unit, title: String? = null, saveLabel: String = L("Enregistrer"),
-                           onReset: (() -> Unit)? = null) {
+                           onReset: (() -> Unit)? = null, ha2: Boolean = false) {
     val isNew = c0.pos == MemChannel.NEW
     var name by remember { mutableStateOf(c0.name) }
     var rx by remember { mutableStateOf(mhz(c0.rxHz)) }
     var tx by remember { mutableStateOf(mhz(c0.txHz)) }
     var mod by remember { mutableStateOf(if (c0.am) 2 else if (c0.discri) 1 else 0) }
     var wide by remember { mutableStateOf(c0.wide) }
-    var pwr by remember { mutableStateOf(when { c0.powerMw >= 4000 -> 2; c0.powerMw >= 2000 -> 1; else -> 0 }) }
+    var pwr by remember { mutableStateOf(when { ha2 && c0.powerMw >= 8000 -> 3; c0.powerMw >= 4000 -> 2; c0.powerMw >= 2000 -> 1; else -> 0 }) }
     var rxOnly by remember { mutableStateOf(c0.rxOnly) }
     var scan by remember { mutableStateOf(c0.scan) }
     var rxTone by remember { mutableStateOf(c0.rxTone) }
@@ -315,12 +315,12 @@ internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemCh
                 }
 
                 Section(L("Émission")) {
-                    Choice(listOf(L("Basse"), L("Moyenne"), L("Haute")), pwr) { pwr = it }
+                    Choice(if (ha2) listOf("1 W", "2,5 W", "5 W", "10 W") else listOf(L("Basse"), L("Moyenne"), L("Haute")), pwr) { pwr = it }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(L("Réception seule"), color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         androidx.compose.material3.Switch(checked = rxOnly, onCheckedChange = { rxOnly = it })
                     }
-                    if (!c0.isAprs) Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!c0.isAprs && !ha2) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(L("Dans la liste de scan"), color = Pal.txt, fontSize = 14.sp, modifier = Modifier.weight(1f))
                         androidx.compose.material3.Switch(checked = scan, onCheckedChange = { scan = it })
                     }
@@ -360,7 +360,7 @@ internal fun ChannelEditor(c0: MemChannel, onDismiss: () -> Unit, onSave: (MemCh
                     colors = ButtonDefaults.buttonColors(containerColor = ChBlue), onClick = {
                         onSave(c0.copy(name = if (c0.isAprs) c0.name else name.trim(), rxHz = rxHz!!, txHz = txHz!!,
                             am = mod == 2, discri = mod == 1, wide = wide,
-                            powerMw = intArrayOf(1000, 2500, 5000)[pwr], rxOnly = rxOnly, scan = scan,
+                            powerMw = intArrayOf(1000, 2500, 5000, 10000)[pwr], rxOnly = rxOnly, scan = scan,
                             rxTone = rxTone, txTone = txTone, mode = 1,
                             // locator inchangé : la position exacte est gardée ; changé : son centre
                             lat = if (grid.equals(grid0, true)) c0.lat else gridPos?.first,

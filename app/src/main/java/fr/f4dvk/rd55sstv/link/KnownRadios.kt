@@ -31,7 +31,7 @@ class KnownRadios(context: Context) {
 
         /** Le nom du modèle, comme le titre de l'appli l'écrit. */
         val modelName: String get() = when (shown) {
-            1 -> "RD-55 Pro"; 2 -> "RT-950"; 3 -> "UV-5R Mini"; 4 -> "RM-08"; else -> name.ifEmpty { L("poste") }
+            1 -> "RD-55 Pro"; 2 -> "RT-950"; 3 -> "UV-5R Mini"; 4 -> "RM-08"; 5 -> "Retevis HA2"; else -> name.ifEmpty { L("poste") }
         }
 
         /** Ce que le menu affiche : l'étiquette si elle existe, sinon le modèle. */
