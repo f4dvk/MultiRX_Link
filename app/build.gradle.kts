@@ -11,8 +11,8 @@ android {
         applicationId = "fr.f4dvk.rd55sstv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 56
-        versionName = "1.10.1"
+        versionCode = 57
+        versionName = "1.10.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

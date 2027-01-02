@@ -48,6 +48,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import fr.f4dvk.rd55sstv.link.DecEntry
+import fr.f4dvk.rd55sstv.link.place
+import fr.f4dvk.rd55sstv.link.geoFrom
+import fr.f4dvk.rd55sstv.link.acarsMessage
 import fr.f4dvk.rd55sstv.link.LinkState
 import fr.f4dvk.rd55sstv.link.RadioStatus
 import kotlinx.coroutines.delay
@@ -370,7 +373,21 @@ private fun DecoderPage(model: MainViewModel, kind: Int, fmt: java.text.SimpleDa
     val onVfo = running && st.vfoDecOn
     val tint = DEC_TINT[kind]
     val name = RadioStatus.KINDS[kind]
-    val entries = ui.decoded.filter { it.kind == kind }
+    // cap et distance : ceux du poste ; sans eux (GPS du poste pas calé), comptés
+    // depuis la position du téléphone quand elle est lue et récente
+    val fix by PhonePosition.fix.collectAsStateWithLifecycle()
+    val raw = ui.decoded.filter { it.kind == kind }
+    val here = fix?.takeIf { System.currentTimeMillis() - it.at < 15 * 60_000L }
+    val entries = remember(raw, here?.lat, here?.lon) {
+        if (here == null) raw else raw.map { it.geoFrom(here.lat, here.lon) } }
+    // la dernière boussole comptée depuis le téléphone est gardée : sa position
+    // peut vieillir ou ne plus être lue sans que la boussole s'efface
+    var phoneGeo by remember(kind) { mutableStateOf<DecEntry?>(null) }
+    fun fromPhone(e: DecEntry): Boolean {
+        val i = entries.indexOf(e); return (i >= 0 && e.hasGeo && !raw[i].hasGeo) || e === phoneGeo }
+    entries.firstOrNull { it.hasGeo }?.let { g ->
+        val i = entries.indexOf(g)
+        if (i >= 0 && !raw[i].hasGeo && phoneGeo != g) phoneGeo = g }
     androidx.activity.compose.BackHandler { onBack() }
 
     // le bandeau s'allume à chaque trame, comme sur le poste
@@ -540,7 +557,12 @@ private fun DecoderPage(model: MainViewModel, kind: Int, fmt: java.text.SimpleDa
                 }
             }
             // ---- la dernière trame en grand, sa boussole à droite ----
-            val last = entries.firstOrNull()
+            // ACARS : un message de plusieurs blocs ne fait qu'une fiche, celle de
+            // son premier bloc (l'en-tête en clair) à l'heure du dernier
+            val groups = if (kind == 7) fr.f4dvk.rd55sstv.link.acarsGroups(entries, ui.acars) else emptyList()
+            val last = if (kind == 7) groups.firstOrNull()?.let { g ->
+                    if (g.info === g.head) g.head else g.info.copy(at = g.head.at, rssi = g.head.rssi) }
+                else entries.firstOrNull()
             item {
                 if (last == null)
                     Text(if (running) L("en écoute…") else L("Aucune trame de ce décodeur pour l'instant."),
@@ -557,10 +579,17 @@ private fun DecoderPage(model: MainViewModel, kind: Int, fmt: java.text.SimpleDa
                     }
                     Row(Modifier.padding(10.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            last.lines.drop(1).forEach { l ->
+                            // ACARS : le bloc entier reçu du poste remplace les trois ou
+                            // quatre lignes de texte de la fiche, avec les autres blocs
+                            // du même message
+                            val blk = if (kind == 7) ui.acars[last.key] else null
+                            // « to be continued » : l'en-tête du texte complet le dit déjà
+                            last.lines.drop(1).filter { blk == null || (it.color != 0 &&
+                                    !(it.color == 9 && it.text.contains("continued"))) }.forEach { l ->
                                 Text(l.text, color = lineColor(l.color), fontSize = 15.sp,
                                     fontFamily = FontFamily.Monospace)
                             }
+                            if (blk != null) AcarsFull(acarsMessage(ui.acars.values, blk))
                             Text(fmt.format(java.util.Date(last.at)) +
                                     (if (last.rssi != 0) "  ·  ${last.rssi} dBm" else ""),
                                 color = Dim, fontSize = 12.sp)
@@ -568,6 +597,10 @@ private fun DecoderPage(model: MainViewModel, kind: Int, fmt: java.text.SimpleDa
                         // la boussole reste : celle de la trame, sinon celle de la
                         // dernière trame qui portait une position, sous son nom
                         val geo = if (last.hasGeo) last else entries.firstOrNull { it.hasGeo }
+                            ?: phoneGeo ?: ui.lastGeo[kind]
+                        if (geo == null && here == null && last.place() != null)
+                            Text(L("Cap et distance : lire la position du téléphone (volet Relais)."),
+                                color = Dim, fontSize = 11.sp, modifier = Modifier.width(110.dp))
                         if (geo != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("N", color = Pal.warn, fontSize = 11.sp)
                             Compass(geo.brg)
@@ -578,14 +611,21 @@ private fun DecoderPage(model: MainViewModel, kind: Int, fmt: java.text.SimpleDa
                                 fontFamily = FontFamily.Monospace)
                             if (geo !== last) Text(geo.lines.firstOrNull()?.text?.trim().orEmpty().take(14),
                                 color = Dim, fontSize = 11.sp)
+                            if (fromPhone(geo)) Text(L("du téléphone"), color = Dim, fontSize = 11.sp)
                         }
                     }
                 }
             }
             // ---- l'historique de ce décodeur ----
-            if (entries.size > 1) {
+            if (kind == 7) {
+                if (groups.size > 1) {
+                    item { Text(L("Messages précédents"), color = Dim, fontSize = 12.sp) }
+                    items(groups.drop(1), key = { System.identityHashCode(it.head) }) { g -> AcarsCard(g, fmt) }
+                }
+            } else if (entries.size > 1) {
                 item { Text(L("Trames précédentes"), color = Dim, fontSize = 12.sp) }
-                items(entries.drop(1), key = { System.identityHashCode(it) }) { e -> DecCard(e, fmt) }
+                items(entries.drop(1), key = { System.identityHashCode(it) }) { e ->
+                    DecCard(e, fmt, if (kind == 7) ui.acars[e.key]?.text else null) }
             }
             item { Spacer(Modifier.height(10.dp)) }
         }
@@ -594,31 +634,127 @@ private fun DecoderPage(model: MainViewModel, kind: Int, fmt: java.text.SimpleDa
 
 /** La boussole de la fiche du poste : l'anneau, ses repères, l'aiguille vers le cap. */
 @Composable
-private fun Compass(brg: Int) {
+private fun Compass(brg: Int, side: androidx.compose.ui.unit.Dp = 84.dp) {
     val ring = Dim; val tick = Pal.acc; val north = Pal.warn; val needle = Pal.mag; val hub = Pal.txt
-    androidx.compose.foundation.Canvas(Modifier.width(84.dp).height(84.dp)) {
+    androidx.compose.foundation.Canvas(Modifier.width(side).height(side)) {
         val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
         val r = size.width / 2 - 3f
+        val w = if (side < 70.dp) 0.6f else 1f         // traits plus fins sur la petite
         fun at(deg: Double, d: Float) = androidx.compose.ui.geometry.Offset(
             c.x + d * kotlin.math.sin(Math.toRadians(deg)).toFloat(),
             c.y - d * kotlin.math.cos(Math.toRadians(deg)).toFloat())
         drawCircle(ring, r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
         for (a in 0 until 360 step 30)
             drawLine(if (a == 0) north else tick, at(a.toDouble(), if (a % 90 == 0) r * 0.74f else r * 0.87f),
-                at(a.toDouble(), r), strokeWidth = 3f)
+                at(a.toDouble(), r), strokeWidth = 3f * w)
         val tip = at(brg.toDouble(), r * 0.78f)
-        drawLine(needle, c, tip, strokeWidth = 7f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawLine(needle, c, tip, strokeWidth = 7f * w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
         for (d in listOf(-150.0, 150.0))
             drawLine(needle, tip, androidx.compose.ui.geometry.Offset(
                 tip.x + r * 0.28f * kotlin.math.sin(Math.toRadians(brg + d)).toFloat(),
                 tip.y - r * 0.28f * kotlin.math.cos(Math.toRadians(brg + d)).toFloat()),
-                strokeWidth = 7f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                strokeWidth = 7f * w, cap = androidx.compose.ui.graphics.StrokeCap.Round)
         drawCircle(hub, 5f, c)
     }
 }
 
 @Composable
-private fun DecCard(e: DecEntry, fmt: java.text.SimpleDateFormat) {
+private fun AcarsFull(msg: List<fr.f4dvk.rd55sstv.link.AcarsBlock>) {
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+    val whole = fr.f4dvk.rd55sstv.link.acarsJoin(msg)
+    val text = fr.f4dvk.rd55sstv.link.acmsLayout(whole)
+    val head = fr.f4dvk.rd55sstv.link.acmsHead(whole)
+    val open = msg.lastOrNull()?.more == true
+    Column(Modifier.fillMaxWidth().padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text((if (msg.size > 1) L("Message complet : %d blocs").format(msg.size) else L("Texte complet")) +
+                    (if (open) L(" — suite attendue") else ""),
+                color = Dim, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            OutlinedButton(onClick = { clip.setText(androidx.compose.ui.text.AnnotatedString(text)) },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 2.dp)) {
+                Text(L("Copier"), fontSize = 12.sp)
+            }
+        }
+        // rapport de surveillance d'un Airbus : son en-tête en clair
+        if (head != null) Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            if (head.report.isNotEmpty())
+                Text(L("Rapport %s · %s").format(head.report, head.type) +
+                        (fr.f4dvk.rd55sstv.link.acmsTitle(head.type, head.report)?.let { " · " + L(it) } ?: ""),
+                    color = Pal.acc, fontSize = 14.sp)
+            Text(L("%s · vol %s · %s → %s").format(head.reg, head.flight, head.from, head.to),
+                color = Pal.txt, fontSize = 14.sp)
+            Text(if (head.year.isEmpty()) L("%s %s à %s UTC").format(head.day, head.month, head.time)
+                 else L("%s %s 20%s à %s UTC").format(head.day, head.month, head.year, head.time),
+                color = Pal.mag, fontSize = 14.sp)
+            if (head.altFt.isNotEmpty())
+                Text(L("Température totale %s °C · %s ft · Mach %s").format(head.tat, head.altFt, head.mach),
+                    color = Pal.acc, fontSize = 14.sp)
+            if (head.reason.isNotEmpty())
+                Text(L("Motif : %s").format(head.reason), color = Pal.warn, fontSize = 14.sp)
+        }
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Text(text, color = Pal.txt, fontSize = 14.sp, fontFamily = FontFamily.Monospace,
+                softWrap = !text.contains('\n'),
+                modifier = if (text.contains('\n')) Modifier.horizontalScroll(rememberScrollState()) else Modifier)
+        }
+    }
+}
+
+/** Un message ACARS de l'historique : l'avion et le vol, l'heure ; ce qu'il
+ *  est, en une ligne ; ce que le poste en a lu ; puis le texte entier dans
+ *  son cadre. Un message vide (test de liaison, accusé) tient en une ligne. */
+@Composable
+private fun AcarsCard(g: fr.f4dvk.rd55sstv.link.AcarsGroup, fmt: java.text.SimpleDateFormat) {
+    val e = g.info
+    val whole = fr.f4dvk.rd55sstv.link.acarsJoin(g.blocks)
+    val text = if (g.blocks.isEmpty()) e.lines.filter { it.color == 0 }.joinToString("\n") { it.text }
+               else fr.f4dvk.rd55sstv.link.acmsLayout(whole)
+    val what = e.lines.drop(1).filter { it.color == 5 }.joinToString(" · ") { it.text.trim() }
+    val state = buildList {
+        if (g.blocks.size > 1) add(L("%d blocs").format(g.blocks.size))
+        if (g.blocks.lastOrNull()?.more == true) add(L("suite attendue"))
+        if (e.lines.any { it.color == 9 && it.text.contains("corrected") }) add(L("corrigé"))
+    }.joinToString(" · ")
+    val read = e.lines.drop(1).filter { it.color != 0 && it.color != 5 &&
+        !(it.color == 9 && (it.text.contains("continued") || it.text.contains("corrected"))) &&
+        !(it.color == 3 && it.text.trim() == "no text") }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Panel)
+        .padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(e.lines.firstOrNull()?.text?.trim().orEmpty().replace(Regex(" +"), " "), color = Pal.txt,
+                fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            if (g.head.count > 1) Text("  ×${g.head.count}", color = Pal.warn, fontSize = 12.sp)
+            Spacer(Modifier.weight(1f))
+            if (g.head.rssi != 0) Text("${g.head.rssi} dBm  ", color = Dim, fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace)
+            Text(fmt.format(java.util.Date(g.head.at)), color = Dim, fontSize = 11.sp)
+        }
+        if (what.isNotEmpty() || state.isNotEmpty()) Row {
+            Text(what, color = Dim, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            if (state.isNotEmpty()) Text(state, color = Pal.mag, fontSize = 12.sp)
+        }
+        // une position : sa boussole reste sur la fiche, dans l'historique aussi
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                read.forEach { l ->
+                    Text(l.text, color = lineColor(l.color), fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+                }
+                if (e.hasGeo) Text(L("à %.1f km, cap %d°").format(e.distM / 1000.0, e.brg),
+                    color = Pal.acc, fontSize = 12.sp)
+            }
+            if (e.hasGeo) Compass(e.brg, 52.dp)
+        }
+        // un rapport en colonnes garde ses rangées : il se fait défiler de côté
+        if (text.isNotEmpty()) Text(text, color = Pal.txt, fontSize = 12.sp, fontFamily = FontFamily.Monospace,
+            lineHeight = 16.sp, softWrap = !text.contains('\n'),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp))
+                .background(Pal.card2).padding(horizontal = 8.dp, vertical = 5.dp)
+                .then(if (text.contains('\n')) Modifier.horizontalScroll(rememberScrollState()) else Modifier))
+    }
+}
+
+@Composable
+private fun DecCard(e: DecEntry, fmt: java.text.SimpleDateFormat, full: String? = null) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
         .background(Panel).padding(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -630,13 +766,18 @@ private fun DecCard(e: DecEntry, fmt: java.text.SimpleDateFormat) {
                 fontFamily = FontFamily.Monospace)
             Text(fmt.format(java.util.Date(e.at)), color = Dim, fontSize = 11.sp)
         }
-        e.lines.forEach { l ->
+        e.lines.filter { full == null || it.color != 0 }.forEach { l ->
             Text(l.text, color = lineColor(l.color), fontSize = 13.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = if (l.color == 1) FontWeight.Bold else FontWeight.Normal)
         }
-        if (e.hasGeo) Text(L("à %.1f km, cap %d°").format(e.distM / 1000.0, e.brg),
-            color = Pal.acc, fontSize = 12.sp)
+        // ACARS : le bloc entier, au lieu des lignes coupées de la fiche
+        if (full != null) Text(full, color = Pal.txt, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+        if (e.hasGeo) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(L("à %.1f km, cap %d°").format(e.distM / 1000.0, e.brg),
+                color = Pal.acc, fontSize = 12.sp, modifier = Modifier.weight(1f))
+            Compass(e.brg, 52.dp)
+        }
     }
 }
 

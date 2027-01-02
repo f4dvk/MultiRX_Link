@@ -325,6 +325,154 @@ data class DecEntry(
     val at: Long,
 )
 
+/** Un bloc ACARS entier, tel que le poste l'a reçu (la fiche n'en montre que
+ *  trois ou quatre lignes). key = la clé de sa fiche (DecEntry.key). */
+data class AcarsBlock(
+    val key: Long, val reg: String, val flight: String, val label: String,
+    val msgno: String, val more: Boolean, val text: String, val at: Long)
+
+/** « immatriculation TAB vol TAB label TAB numéro de message TAB texte » */
+fun parseAcarsBlock(key: Long, flags: Int, raw: String, at: Long): AcarsBlock? {
+    val f = raw.split('\t', limit = 5)
+    if (f.size != 5) return null
+    return AcarsBlock(key, f[0], f[1], f[2], f[3], (flags and 1) != 0, f[4], at)
+}
+
+/** Les blocs du message dont b fait partie, dans l'ordre : même avion, même
+ *  label, même numéro de message à sa dernière lettre près (M01A, M01B…),
+ *  reçus à moins de dix minutes. Un bloc sans numéro reste seul. */
+fun acarsMessage(all: Collection<AcarsBlock>, b: AcarsBlock): List<AcarsBlock> {
+    if (b.msgno.length != 4 || b.reg.isEmpty()) return listOf(b)
+    return all.filter { it.reg == b.reg && it.label == b.label && it.msgno.length == 4 &&
+            it.msgno.take(3) == b.msgno.take(3) && kotlin.math.abs(it.at - b.at) < 600_000L }
+        .sortedBy { it.at }.distinctBy { it.msgno }.sortedBy { it.msgno[3] }
+}
+
+/** Un message ACARS de l'historique : ses blocs dans l'ordre (vide quand le
+ *  poste n'a pas donné le texte entier), la fiche du plus récent (head :
+ *  heure, niveau) et celle du premier bloc reçu (info : c'est lui qui porte
+ *  l'en-tête mis en clair). */
+data class AcarsGroup(val head: DecEntry, val info: DecEntry, val blocks: List<AcarsBlock>)
+
+/** Les fiches ACARS (récentes en tête) regroupées par message : les blocs
+ *  d'un même message ne font qu'une carte. */
+fun acarsGroups(entries: List<DecEntry>, blocks: Map<Long, AcarsBlock>): List<AcarsGroup> {
+    val out = ArrayList<AcarsGroup>()
+    val seen = HashSet<Long>()                 // clés déjà rangées dans un message
+    for (e in entries) {
+        if (e.key in seen) continue
+        val b = blocks[e.key]
+        if (b == null) { out += AcarsGroup(e, e, emptyList()); continue }
+        val msg = acarsMessage(blocks.values, b)
+        msg.forEach { seen += it.key }
+        val first = entries.firstOrNull { it.key == msg.first().key } ?: e
+        out += AcarsGroup(e, first, msg)
+    }
+    return out
+}
+
+/** Cap (degrés, 0 = nord) et distance (mètres) d'un point vers un autre. */
+fun geoTo(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Pair<Int, Long> {
+    val p1 = Math.toRadians(lat1); val p2 = Math.toRadians(lat2)
+    val dl = Math.toRadians(lon2 - lon1); val dp = p2 - p1
+    val a = Math.sin(dp / 2) * Math.sin(dp / 2) +
+        Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2)
+    val d = 6371008.8 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+    val y = Math.sin(dl) * Math.cos(p2)
+    val x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl)
+    val b = (Math.toDegrees(Math.atan2(y, x)) + 360.0) % 360.0
+    return (Math.round(b).toInt() % 360) to Math.round(d)
+}
+
+/** L'entrée avec le cap et la distance comptés depuis (lat, lon) — la position
+ *  du téléphone — quand le poste n'en a pas donné (son GPS n'est pas calé) et
+ *  qu'elle porte une position. */
+fun DecEntry.geoFrom(lat: Double, lon: Double): DecEntry {
+    if (hasGeo) return this
+    val p = place() ?: return this
+    val (b, d) = geoTo(lat, lon, p.first, p.second)
+    return copy(hasGeo = true, brg = b, distM = d)
+}
+
+/** Le texte d'un message en plusieurs blocs. Le calculateur de bord répète
+ *  son en-tête (« #DFB ») au début de chaque bloc et coupe où il veut, au
+ *  milieu d'une valeur parfois : l'en-tête répété est ôté et les blocs mis
+ *  bout à bout ; sinon un bloc par ligne. */
+fun acarsJoin(msg: List<AcarsBlock>): String {
+    if (msg.isEmpty()) return ""
+    val head = msg[0].text.take(4)
+    val unit = head.length == 4 && head[0] == '#'
+    val sb = StringBuilder(msg[0].text)
+    for (b in msg.drop(1)) {
+        if (unit && b.text.startsWith(head)) sb.append(b.text, 4, b.text.length)
+        else sb.append('\n').append(b.text)
+    }
+    return sb.toString().trimEnd('\n', ' ')
+}
+
+private val ACMS_LINE = Regex(" (?=(?:[A-Z0-9]{2}|REASON),)")
+
+/** Un rapport de surveillance d'un Airbus : une ligne du rapport par ligne
+ *  d'écran (« … C1,… C2,… » ou, sur les A318 à A321, « …/CC…/C1…/CE… »).
+ *  Tout autre texte est rendu tel quel. */
+fun acmsLayout(text: String): String = when {
+    text.contains('\n') -> text              // le poste a gardé les rangées du rapport
+    !text.startsWith("#DF") -> text
+    text.contains(" C1,") -> ACMS_LINE.replace(text, "\n")
+    text.contains("/CC") -> text.replace("/", "\n").replace(Regex("\n(A3\\d{4})"), "/$1")
+    else -> text
+}
+
+/** Ce qui se lit sans ambiguïté dans l'en-tête d'un tel rapport. */
+data class AcmsHead(
+    val report: String = "", val type: String = "", val reg: String = "", val flight: String = "",
+    val from: String = "", val to: String = "", val day: String = "", val month: String = "",
+    val year: String = "", val time: String = "", val tat: String = "", val altFt: String = "",
+    val mach: String = "", val reason: String = "")
+
+fun acmsHead(raw: String): AcmsHead? {
+    // les rangées gardées par le poste : lues comme les blancs d'avant
+    if (raw.contains('\n')) return acmsHead(raw.replace('\n', ' ')) ?: acmsHead(raw.replace("\n", ""))
+    val text = raw
+    if (!text.startsWith("#DF")) return null
+    var h: AcmsHead
+    val c1 = Regex(" C1,\\.?([^,]*),(\\d\\d)([A-Z]{3})(\\d\\d),(\\d\\d)\\.(\\d\\d)\\.(\\d\\d),([A-Z]{4}),([A-Z]{4}),([^, ]*)")
+        .find(text)
+    if (c1 != null) {
+        val g = c1.groupValues
+        h = AcmsHead(reg = g[1], year = g[2], month = g[3], day = g[4], time = "${g[5]}:${g[6]}:${g[7]}",
+            from = g[8], to = g[9], flight = g[10])
+        Regex(" C3,(-?\\d+\\.\\d),(\\d{5}),(0\\.\\d{3})").find(text)?.let {
+            h = h.copy(tat = it.groupValues[1], altFt = it.groupValues[2].trimStart('0').ifEmpty { "0" }, mach = it.groupValues[3]) }
+    } else {
+        // A318 à A321 : « /CCN112US,NOV30,231533,KSAT,KPHX,2252 » puis « /CEN270,33943,280,819,… »
+        // (température en dixièmes, N = moins ; Mach en millièmes)
+        val cc = Regex("/CC\\.?([^,]*),([A-Z]{3})(\\d\\d),(\\d\\d)(\\d\\d)(\\d\\d),([A-Z]{4}),([A-Z]{4}),([^,/ ]*)")
+            .find(text) ?: return null
+        val g = cc.groupValues
+        h = AcmsHead(reg = g[1], month = g[2], day = g[3], time = "${g[4]}:${g[5]}:${g[6]}",
+            from = g[7], to = g[8], flight = g[9])
+        Regex("/CE ?([N-]?)(\\d{2,4}),(\\d{5}),\\d{3},(\\d{3})").find(text)?.let {
+            val t = it.groupValues[2].toInt()
+            h = h.copy(tat = (if (it.groupValues[1].isEmpty()) "" else "-") + "${t / 10}.${t % 10}",
+                altFt = it.groupValues[3].trimStart('0').ifEmpty { "0" }, mach = "0." + it.groupValues[4]) }
+    }
+    Regex("/([A-Z]\\d{3})(\\d\\d)").find(text)?.let { h = h.copy(report = it.groupValues[2], type = it.groupValues[1]) }
+    Regex("REASON,(.+?)(?= [A-Z0-9]{2},|$)").find(text)?.let { h = h.copy(reason = it.groupValues[1].trim()) }
+    return h
+}
+
+/** Le titre d'un rapport standard des A318 à A321 ; null pour les autres. */
+fun acmsTitle(type: String, report: String): String? {
+    if (!(type.startsWith("A31") || type.startsWith("A32"))) return null
+    return when (report) {
+        "01" -> "croisière moteur"; "02" -> "performances en croisière"; "04" -> "décollage moteur"
+        "05" -> "moteur, à la demande"; "06" -> "veine gazeuse moteur"; "07" -> "mécanique moteur"
+        "09" -> "divergence moteur"; "10" -> "démarrage moteur"; "11" -> "point fixe moteur"
+        "13" -> "APU, démarrage et ralenti"; "14" -> "arrêt de l'APU"; "15" -> "charges à l'atterrissage"
+        "19" -> "conditionnement d'air"; else -> null }
+}
+
 /** L'entrée, avec le cap et la distance de celle qu'elle remplace (même clé)
  *  quand elle n'en porte pas elle-même. */
 fun DecEntry.keepGeo(old: DecEntry?): DecEntry =
@@ -385,6 +533,10 @@ data class MsgUi(
     val address: String = "",                  // l'adresse de son module (les noms sont tous pareils)
     val seenRadios: List<Pair<String, String>> = emptyList(), // postes vus à la dernière recherche : adresse, nom
     val decoded: List<DecEntry> = emptyList(), // miroir du journal des décodeurs, récent en tête
+    // par décodeur, la dernière trame qui portait cap et distance : la boussole de
+    // son écran ne dépend pas de ce que l'historique garde ou réordonne
+    val lastGeo: Map<Int, DecEntry> = emptyMap(),
+    val acars: Map<Long, AcarsBlock> = emptyMap(), // blocs ACARS entiers, par clé de fiche
     val decPopup: DecEntry? = null,            // trame reçue par le décodeur d'un VFO, à annoncer
     val sstv: SstvRx = SstvRx(),               // l'image SSTV reçue par le poste
     val panel: RadioPanel = RadioPanel(),      // l'écran du RM-08 (onglet Écran)
@@ -434,6 +586,28 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                         ' ', ' ', listOf(DecLine(1, "M10 912-2-12345"), DecLine(2, "48.80512 2.21733"),
                             DecLine(9, "alt 12480m  vs +5.2m/s"), DecLine(10, "hs 14.3m/s  hdg 075"),
                             DecLine(11, "-52.4C  RH 18%")), t))) }
+                if (!popup && _state.value.acars.isEmpty()) {
+                    val a = DecEntry(7, 0, -84, 1, 7001, false, 0, 0, ' ', ' ', listOf(
+                        DecLine(1, "F-GKXA  AF1234"), DecLine(5, "on-board computer"),
+                        DecLine(9, "to be continued  "), DecLine(5, "flight data"),
+                        DecLine(0, "#DFB73133 -0227325965"), DecLine(0, "030D3)10201020 A10150")), t)
+                    val b = a.copy(key = 7002, lines = listOf(
+                        DecLine(1, "F-GKXA  AF1234"), DecLine(5, "on-board computer"), DecLine(5, "flight data"),
+                        DecLine(0, "#DFB490849000)"), DecLine(0, "2726FC00FA8 087 40 798")), at = t + 4000)
+                    val c = a.copy(key = 7003, rssi = -72, lines = listOf(DecLine(1, "F-GSQC  AF0025"),
+                        DecLine(5, "link test, Air France"), DecLine(3, "no text")), at = t - 9000)
+                    val d = a.copy(key = 7004, rssi = -81, count = 3, lines = listOf(DecLine(1, "D-AIZZ  LH1027"),
+                        DecLine(5, "dep. clearance, Lufthansa"), DecLine(3, "cleared to EDDF"),
+                        DecLine(7, "rwy 26R via LANVI8G"), DecLine(9, "squawk 4521  ATIS K")), at = t - 20000)
+                    _state.update { it.copy(decoded = listOf(b, a, c, d) + it.decoded, acars = mapOf(
+                        7004L to AcarsBlock(7004, "D-AIZZ", "", "A3", "", false,
+                            "/PARDFYA.DC1/CLD 1531 270102 LFPG PDC 412 DLH1027 CLRD TO EDDF OFF 26R VIA LANVI8G SQUAWK 4521 NEXT FREQ 121.805 ATIS K", t - 20000),
+                        7003L to AcarsBlock(7003, "F-GSQC", "AF0025", "Q0", "S12A", false, "", t - 9000),
+                        7001L to AcarsBlock(7001, "F-GKXA", "AF1234", "H1", "D47A", true,
+                            "#DFB73133 -0227325965 030D3)10201020 A10150 89 41100 -03 851 B10153 88 41100 -03 850 C10156 90 41000 -04 851", t),
+                        7002L to AcarsBlock(7002, "F-GKXA", "AF1234", "H1", "D47B", false,
+                            "#DFB490849000) 2726FC00FA8 087 40 798 3117504490849000) 2826FC00FA8 131 51 781 44 902", t + 4000))) }
+                }
                 if (popup && _state.value.decoded.isEmpty()) {
                     val e = DecEntry(2, 0, -92, 1, 1234567, false, 0, 0, ' ', ' ', listOf(
                         DecLine(1, "1234567  1200 Bd  F3"), DecLine(0, "INTERVENTION SECTEUR 4"),
@@ -979,7 +1153,10 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
     suspend fun sstvStop(): Boolean = sstvTx(0xFF)
 
     /** Vide le journal des décodeurs côté appli. */
-    fun clearDecoded() { _state.update { it.copy(decoded = emptyList()) } }
+    private var acarsKey = 0L
+    private val acarsBuf = java.io.ByteArrayOutputStream()
+
+    fun clearDecoded() { _state.update { it.copy(decoded = emptyList(), acars = emptyMap(), lastGeo = emptyMap()) } }
 
     private val logFmt = SimpleDateFormat("HH:mm:ss", Locale.FRANCE)
     /** Ajoute une ligne horodatée au journal (200 lignes gardées, récent en tête). */
@@ -997,6 +1174,7 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
     private fun frameName(type: Int): String = when (type and 0x7F) {
         Proto.MSGSTATE -> "ETAT"; Proto.MSGRX -> "MSG"; Proto.STNRX -> "STATION"
         Proto.HELLO -> "HELLO"; Proto.MSGSEND -> "ENVOI"; Proto.RPTSEND -> "REPORT"
+        Proto.ACARSTXT -> "ACARSTXT"
         Proto.SARSEND -> "SARSAT"; Proto.DECRX -> "DECODE"; Proto.IMGINFO -> "IMGINFO"
         Proto.IMGREAD -> "IMGLIGNE"; Proto.SHOTINFO -> "IMGETAT"
         Proto.SHOTREAD -> "IMGBLOC"; Proto.SSTVTX -> "SSTVTX"; Proto.MODESET -> "MODE"
@@ -1188,7 +1366,32 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
         }
         // Une trame vient d'arriver : on interroge plus vite pour vider la file.
         if (type == Proto.STNRX || type == Proto.MSGRX || type == Proto.TRAFFIC ||
-            type == Proto.DECRX) pollFast = true
+            type == Proto.DECRX || type == Proto.ACARSTXT) pollFast = true
+
+        // Le texte entier d'un bloc ACARS, en un ou deux morceaux : clé (4),
+        // drapeaux (1), position (1), longueur totale (1), morceau
+        if (type == Proto.ACARSTXT) {
+            val p = r.payload
+            if (p.size < 7) return
+            val key = (p[0].toLong() and 0xFF) or ((p[1].toLong() and 0xFF) shl 8) or
+                ((p[2].toLong() and 0xFF) shl 16) or ((p[3].toLong() and 0xFF) shl 24)
+            val off = p[5].toInt() and 0xFF
+            val total = p[6].toInt() and 0xFF
+            if (off == 0) { acarsBuf.reset(); acarsKey = key }
+            if (key != acarsKey || off != acarsBuf.size()) return      // un morceau a manqué
+            acarsBuf.write(p, 7, p.size - 7)
+            if (acarsBuf.size() < total) return
+            val b = parseAcarsBlock(key, p[4].toInt() and 0xFF,
+                String(acarsBuf.toByteArray(), Charsets.ISO_8859_1), System.currentTimeMillis())
+            acarsBuf.reset()
+            if (b != null) _state.update { st ->
+                val m = st.acars + (key to b)
+                st.copy(acars = if (m.size <= 200) m
+                    else m.entries.sortedBy { it.value.at }.drop(m.size - 200).associate { it.key to it.value })
+            }
+            log("← ACARS texte ${b?.reg.orEmpty()} ${b?.msgno.orEmpty()} ${total} car.")
+            return
+        }
 
         // Miroir des décodeurs : une entrée du journal du poste (btlink DECRX)
         if (type == Proto.DECRX) {
@@ -1236,6 +1439,7 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                     // la trame est annoncée, l'APRS excepté (il a sa carte et ses stations)
                     val tell = decLive && st.status.vfoDecOn && e.kind != 1 && e.kind != 12
                     st.copy(decoded = (listOf(e) + rest).take(400),
+                            lastGeo = if (e.hasGeo) st.lastGeo + (e.kind to e) else st.lastGeo,
                             decPopup = if (tell) e else st.decPopup)
                 }
             }
