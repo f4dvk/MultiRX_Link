@@ -48,6 +48,7 @@ import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
+import fr.f4dvk.rd55sstv.link.place
 import org.osmdroid.views.overlay.Marker
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -324,6 +325,12 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
     var selectedFt8 by remember { mutableStateOf<String?>(null) }
     var showFt8 by remember { mutableStateOf(true) }
     var centered by remember { mutableStateOf(false) }
+    // radiosondes décodées par le poste (kind 3) dont la fiche porte une position
+    var selectedSonde by remember { mutableStateOf<Long?>(null) }
+    val sondes = remember(ui.decoded) {
+        ui.decoded.filter { it.kind == 3 }.mapNotNull { e -> e.place()?.let { e to it } }
+            .distinctBy { it.first.key }
+    }
     var mapRef by remember { mutableStateOf<MapView?>(null) }
 
     // Relais, au choix (le bouton passe de l'un à l'autre) :
@@ -387,7 +394,22 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
                     m.setAnchor(Marker.ANCHOR_CENTER, anchorV)
                     m.icon = BitmapDrawable(map.resources, bmp)
                     m.title = call
-                    m.setOnMarkerClickListener { _, _ -> selected = call; selectedFt8 = null; selectedRelais = null; true }
+                    m.setOnMarkerClickListener { _, _ -> selected = call; selectedFt8 = null; selectedRelais = null; selectedSonde = null; true }
+                    map.overlays.add(m)
+                }
+                // radiosondes : le ballon du jeu de symboles APRS, le type et le
+                // numéro de série en dessous
+                for ((e, pos) in sondes) {
+                    val m = Marker(map)
+                    m.position = GeoPoint(pos.first, pos.second)
+                    val px = (26f * map.resources.displayMetrics.density).toInt().coerceIn(26, 72)
+                    val name = e.lines.firstOrNull()?.text?.trim().orEmpty().ifEmpty { "SONDE" }
+                    val (bmp, anchorV) = markerBitmap(map.context, '/', 'O', px, name)
+                    m.setAnchor(Marker.ANCHOR_CENTER, anchorV)
+                    m.icon = BitmapDrawable(map.resources, bmp)
+                    m.title = name
+                    m.setOnMarkerClickListener { _, _ ->
+                        selectedSonde = e.key; selected = null; selectedFt8 = null; selectedRelais = null; true }
                     map.overlays.add(m)
                 }
                 // le chemin de la station choisie : un trait de la station à
@@ -427,7 +449,7 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
                         m.icon = BitmapDrawable(map.resources, bmp)
                         m.title = r.call
                         m.setOnMarkerClickListener { _, _ ->
-                            selectedRelais = r.id; selected = null; selectedFt8 = null; true }
+                            selectedRelais = r.id; selected = null; selectedFt8 = null; selectedSonde = null; true }
                         map.overlays.add(0, m)
                     }
                 }
@@ -441,7 +463,7 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
                         m.setAnchor(Marker.ANCHOR_CENTER, anchorV)
                         m.icon = BitmapDrawable(map.resources, bmp)
                         m.title = call
-                        m.setOnMarkerClickListener { _, _ -> selectedFt8 = call; selected = null; selectedRelais = null; true }
+                        m.setOnMarkerClickListener { _, _ -> selectedFt8 = call; selected = null; selectedRelais = null; selectedSonde = null; true }
                         map.overlays.add(0, m)
                     }
                 }
@@ -449,10 +471,14 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
                     val s = ui.stations.values.filter { it.hasPos }.maxByOrNull { it.at }
                     val f = ui.spots.values.maxByOrNull { it.at }
                     val me = fix
+                    val sd = sondes.firstOrNull()
                     if (relaisMode != 0 && me != null) {
                         // on regarde les relais : la carte part de chez nous
                         centered = true
                         map.controller.setCenter(GeoPoint(me.lat, me.lon))
+                    } else if (sd != null && (s == null || sd.first.at > s.at)) {
+                        centered = true
+                        map.controller.setCenter(GeoPoint(sd.second.first, sd.second.second))
                     } else if (s != null) {
                         centered = true
                         map.controller.setCenter(GeoPoint(s.lat, s.lon))
@@ -499,7 +525,7 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
                 }
                 .padding(horizontal = 10.dp, vertical = 6.dp))
 
-        if (ui.stations.isEmpty() && ui.spots.isEmpty() && relaisMode == 0)
+        if (ui.stations.isEmpty() && ui.spots.isEmpty() && sondes.isEmpty() && relaisMode == 0)
             Text(
                 L("Aucune station pour l'instant : les trames à position entendues ") +
                     L("par le poste arrivent ici quand la liaison est établie, et les ") +
@@ -523,6 +549,35 @@ fun MapScreen(model: MainViewModel, onMessageTo: (String) -> Unit) {
         if (s != null)
             StationFiche(s, Modifier.align(Alignment.BottomCenter),
                 onClose = { selected = null }, onMessage = { onMessageTo(s.src) })
+        sondes.firstOrNull { it.first.key == selectedSonde }?.let { (e, pos) ->
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(10.dp)
+                    .clip(RoundedCornerShape(12.dp)).background(Panel).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(e.lines.firstOrNull()?.text?.trim().orEmpty().ifEmpty { "SONDE" },
+                        color = Blue, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                    Text("✕", color = Dim, fontSize = 16.sp,
+                        modifier = Modifier.padding(start = 8.dp).clickable { selectedSonde = null })
+                }
+                val fmt = SimpleDateFormat("HH:mm:ss", Locale.FRANCE)
+                Text(L("Radiosonde · {} · {} trame(s)", fmt.format(Date(e.at)), e.count) +
+                        (if (e.rssi != 0) " · ${e.rssi} dBm" else ""),
+                    color = Dim, fontSize = 13.sp)
+                for (l in e.lines.drop(1))
+                    Text(l.text, color = Pal.txt, fontSize = 14.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                // la distance : depuis le téléphone, sinon celle que le poste a calculée
+                val p = fix
+                val far = if (p != null) {
+                    val (km, az) = fr.f4dvk.rd55sstv.relais.Relais.distance(p.lat, p.lon, pos.first, pos.second)
+                    L("À %.1f km de vous, azimut %d°").format(km, az)
+                } else if (e.hasGeo)
+                    L("À %.1f km du poste, azimut %d°").format(e.distM / 1000.0, e.brg)
+                else null
+                if (far != null)
+                    Text(far, color = Pal.warn, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            }
+        }
         val f = selectedFt8?.let { ui.spots[it] }
         if (f != null)
             Ft8Fiche(f, Modifier.align(Alignment.BottomCenter), onClose = { selectedFt8 = null })

@@ -327,6 +327,8 @@ val EN: Map<String, String> = hashMapOf(
         "◇ FT8 hidden",
     "   canal {} du poste" to
         "   channel {} of the radio",
+    "À %.1f km du poste, azimut %d°" to "%.1f km from the radio, bearing %d°",
+    "Radiosonde · {} · {} trame(s)" to "Radiosonde · {} · {} frame(s)",
     "À %.1f km de vous, azimut %d°" to
         "%.1f km from you, azimuth %d°",
     "Distance : activez « Ma position »." to

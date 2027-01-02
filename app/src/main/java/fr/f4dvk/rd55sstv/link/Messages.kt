@@ -325,6 +325,17 @@ data class DecEntry(
     val at: Long,
 )
 
+/** La position qu'une entrée porte dans sa ligne DL_POS (« 48.12345 2.12345 »,
+ *  degrés décimaux : radiosondes), null sinon. */
+fun DecEntry.place(): Pair<Double, Double>? {
+    val t = lines.firstOrNull { it.color == 2 }?.text?.trim()?.split(' ') ?: return null
+    if (t.size != 2) return null
+    val la = t[0].toDoubleOrNull() ?: return null
+    val lo = t[1].toDoubleOrNull() ?: return null
+    if (la < -90 || la > 90 || lo < -180 || lo > 180 || (la == 0.0 && lo == 0.0)) return null
+    return la to lo
+}
+
 /** L'image SSTV en cours de réception sur le poste, tirée ligne à ligne. */
 data class SstvRx(
     val state: Int = 0,           // 0 rien, 1 réception, 2 complète
@@ -412,6 +423,11 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                         "F1ZRE-3" to st("F1ZRE-3", 48.86, 2.25, "", '#'),
                         "F5ZAB-2" to st("F5ZAB-2", 48.70, 2.38, "", '#'),
                         "F6ABC" to st("F6ABC", 48.62, 2.02, "", '-'))) }
+                if (!popup && _state.value.decoded.isEmpty())
+                    _state.update { it.copy(decoded = listOf(DecEntry(3, 0, -97, 42, 20240517, true, 312, 18400,
+                        ' ', ' ', listOf(DecLine(1, "M10 912-2-12345"), DecLine(2, "48.80512 2.21733"),
+                            DecLine(9, "alt 12480m  vs +5.2m/s"), DecLine(10, "hs 14.3m/s  hdg 075"),
+                            DecLine(11, "-52.4C  RH 18%")), t))) }
                 if (popup && _state.value.decoded.isEmpty()) {
                     val e = DecEntry(2, 0, -92, 1, 1234567, false, 0, 0, ' ', ' ', listOf(
                         DecLine(1, "1234567  1200 Bd  F3"), DecLine(0, "INTERVENTION SECTEUR 4"),
