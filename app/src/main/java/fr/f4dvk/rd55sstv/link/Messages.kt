@@ -325,6 +325,12 @@ data class DecEntry(
     val at: Long,
 )
 
+/** L'entrée, avec le cap et la distance de celle qu'elle remplace (même clé)
+ *  quand elle n'en porte pas elle-même. */
+fun DecEntry.keepGeo(old: DecEntry?): DecEntry =
+    if (hasGeo || old == null || !old.hasGeo) this
+    else copy(hasGeo = true, brg = old.brg, distM = old.distM)
+
 /** La position qu'une entrée porte dans sa ligne DL_POS (« 48.12345 2.12345 »,
  *  degrés décimaux : radiosondes), null sinon. */
 fun DecEntry.place(): Pair<Double, Double>? {
@@ -1220,6 +1226,12 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
                     val rest = if (e.key != 0L)
                         st.decoded.filterNot { d -> d.kind == e.kind && d.key == e.key }
                     else st.decoded
+                    // sa nouvelle trame ne porte pas toujours la position (ACARS : un
+                    // message sans coordonnées après un autre qui en avait) : le cap
+                    // et la distance déjà connus de cette clé sont gardés
+                    val old = if (e.key != 0L)
+                        st.decoded.firstOrNull { d -> d.kind == e.kind && d.key == e.key } else null
+                    val e = e.keepGeo(old)
                     // décodeur d'un VFO (le poste n'est pas sur un écran de décodeur) :
                     // la trame est annoncée, l'APRS excepté (il a sa carte et ses stations)
                     val tell = decLive && st.status.vfoDecOn && e.kind != 1 && e.kind != 12

@@ -565,14 +565,19 @@ private fun DecoderPage(model: MainViewModel, kind: Int, fmt: java.text.SimpleDa
                                     (if (last.rssi != 0) "  ·  ${last.rssi} dBm" else ""),
                                 color = Dim, fontSize = 12.sp)
                         }
-                        if (last.hasGeo) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // la boussole reste : celle de la trame, sinon celle de la
+                        // dernière trame qui portait une position, sous son nom
+                        val geo = if (last.hasGeo) last else entries.firstOrNull { it.hasGeo }
+                        if (geo != null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("N", color = Pal.warn, fontSize = 11.sp)
-                            Compass(last.brg)
-                            Text("%03d°".format(last.brg), color = Pal.mag, fontSize = 18.sp,
+                            Compass(geo.brg)
+                            Text("%03d°".format(geo.brg), color = Pal.mag, fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                            Text(if (last.distM >= 1000) "%.1f km".format(last.distM / 1000.0)
-                                 else "${last.distM} m", color = Pal.acc, fontSize = 15.sp,
+                            Text(if (geo.distM >= 1000) "%.1f km".format(geo.distM / 1000.0)
+                                 else "${geo.distM} m", color = Pal.acc, fontSize = 15.sp,
                                 fontFamily = FontFamily.Monospace)
+                            if (geo !== last) Text(geo.lines.firstOrNull()?.text?.trim().orEmpty().take(14),
+                                color = Dim, fontSize = 11.sp)
                         }
                     }
                 }
