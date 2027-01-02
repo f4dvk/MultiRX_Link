@@ -929,6 +929,10 @@ class MessagesSession(private val context: Context, private val scope: Coroutine
     /** VFO en service du RM-08 (0 = A, 1 = B ; 2 réservé), comme sa touche A/B. */
     suspend fun vfoSel(vfo: Int): Boolean = send(Proto.VFOSEL, byteArrayOf(vfo.toByte()))
 
+    /** Un cran du squelch (0), du pas (1) ou de la puissance (2) du VFO en service, comme aux touches du poste. */
+    suspend fun vfoSet(what: Int, up: Boolean): Boolean =
+        send(Proto.VFOSET, byteArrayOf(what.toByte(), (if (up) 1 else 0xFF).toByte()))
+
     /** Décodeur gardé sur un VFO (réglage du poste, RadioStatus.vfoDecValue) : le poste reste sur ses VFO. */
     suspend fun vfoDec(value: Int): Boolean = send(Proto.VFODEC, byteArrayOf(value.toByte()))
 

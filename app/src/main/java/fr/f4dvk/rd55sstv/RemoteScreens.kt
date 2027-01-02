@@ -3,6 +3,7 @@ package fr.f4dvk.rd55sstv
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -210,7 +211,45 @@ fun DecodeScreen(model: MainViewModel) {
     val connected = ui.link == LinkState.Connected
     val fmt = remember { java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.FRANCE) }
 
+    // un décodeur ouvert : son écran, disposé comme celui du poste
+    var open by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(-1) }
+    if (open >= 0) {
+        DecoderPage(model, open, fmt) { open = -1 }
+        return
+    }
+
     Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        Spacer(Modifier.height(8.dp))
+
+        // ---- les décodeurs, en tuiles comme le menu du poste ----
+        val run = runningKind(ui.status, connected)
+        RadioStatus.SWITCHABLE.indices.chunked(4).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { k ->
+                    val on = run == k
+                    val n = ui.decoded.count { it.kind == k }
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                            .background(if (on) DEC_TINT[k].copy(alpha = 0.30f) else Panel)
+                            .border(if (on) 2.dp else 1.dp, if (on) DEC_TINT[k] else Pal.line,
+                                RoundedCornerShape(10.dp))
+                            .clickable { open = k }.padding(vertical = 10.dp, horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.width(26.dp).height(4.dp).clip(RoundedCornerShape(2.dp))
+                            .background(DEC_TINT[k]))
+                        Spacer(Modifier.height(6.dp))
+                        Text(RadioStatus.KINDS[k], color = Pal.txt, fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(if (on) L("en marche") else if (n > 0) L("{} trame(s)", n) else "—",
+                            color = if (on) Pal.ok else Dim, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        Text(L("Toucher un décodeur ouvre son écran : mise en marche, fréquence, dernière trame."),
+            color = Dim, fontSize = 12.sp)
+        if (ui.note.isNotEmpty())
+            Text(ui.note, color = Pal.bad, fontSize = 12.sp)
         Spacer(Modifier.height(8.dp))
 
         // ---- VFO du poste : fréquence et réception, comme sur sa façade ----
@@ -269,23 +308,6 @@ fun DecodeScreen(model: MainViewModel) {
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        Text(L("Le poste décode, l'appli affiche. Choisir un mode bascule le poste ") +
-            L("(écran compris)."), color = Dim, fontSize = 12.sp)
-        Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth().horizontalScrollRow(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = ui.status.kind == 0xFF && ui.status.at != 0L,
-                onClick = { scope.launch { model.messages.setMode(0xFF) } },
-                enabled = connected, colors = chipGreen(), label = { Text("FM") })
-            RadioStatus.SWITCHABLE.forEachIndexed { k, name ->
-                FilterChip(selected = ui.status.kind == k,
-                    onClick = { scope.launch { model.messages.setMode(k) } },
-                    enabled = connected, colors = chipGreen(), label = { Text(name) })
-            }
-        }
-        if (ui.note.isNotEmpty())
-            Text(ui.note, color = Pal.bad, fontSize = 12.sp)
         Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(L("%d trame(s)").format(ui.decoded.size), color = Dim, fontSize = 12.sp,
@@ -305,6 +327,288 @@ fun DecodeScreen(model: MainViewModel) {
                 DecCard(e, fmt)
             }
         }
+    }
+}
+
+/** La couleur de chaque décodeur, celle de son bandeau sur le poste. */
+private val DEC_TINT = listOf(
+    Color(0xFFFF7043), Color(0xFF5BD68A), Color(0xFFFFC14D), Color(0xFF4FC3F7),
+    Color(0xFFB388FF), Color(0xFF64B5F6), Color(0xFF26C6DA), Color(0xFFF06292))
+
+/** Les fréquences habituelles de chaque décodeur (Hz) : des points de départ. */
+private val DEC_FREQS = listOf(
+    listOf(406_025_000L, 406_028_000L, 406_031_000L, 406_037_000L, 406_040_000L),   // SARSAT
+    listOf(144_800_000L, 145_825_000L),                                             // APRS (Europe, ISS)
+    listOf(439_987_500L, 466_025_000L, 466_050_000L, 466_075_000L),                 // POCSAG
+    listOf(401_000_000L, 402_000_000L, 403_000_000L, 404_000_000L, 405_000_000L),                 // SONDE
+    listOf(144_500_000L, 145_800_000L),                                             // SSTV
+    listOf(433_920_000L),                                                           // ISM
+    listOf(161_975_000L, 162_025_000L),                                             // MARINE (AIS)
+    listOf(131_525_000L, 131_725_000L, 131_825_000L))                               // ACARS
+
+/** Le décodeur que le poste fait tourner (plein écran ou sur un VFO), -1 aucun. */
+private fun runningKind(st: RadioStatus, connected: Boolean): Int =
+    if (connected && st.at != 0L && st.kind != 0xFF) st.kind else -1
+
+private fun mhzText(hz: Long): String =
+    "%.4f".format(java.util.Locale.US, hz / 1e6).trimEnd('0').let { if (it.endsWith(".")) it + "0" else it }
+
+/**
+ * L'écran d'un décodeur, disposé comme celui du poste : bandeau à la couleur
+ * du mode, fréquence et niveau, mise en marche (plein écran du poste ou sur
+ * un VFO), fréquences habituelles, la dernière trame en grand avec sa
+ * boussole, puis l'historique de ce décodeur seul.
+ */
+@Composable
+private fun DecoderPage(model: MainViewModel, kind: Int, fmt: java.text.SimpleDateFormat,
+                        onBack: () -> Unit) {
+    val ui by model.messages.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    val connected = ui.link == LinkState.Connected
+    val st = ui.status
+    val running = runningKind(st, connected) == kind
+    val onVfo = running && st.vfoDecOn
+    val tint = DEC_TINT[kind]
+    val name = RadioStatus.KINDS[kind]
+    val entries = ui.decoded.filter { it.kind == kind }
+    androidx.activity.compose.BackHandler { onBack() }
+
+    // le bandeau s'allume à chaque trame, comme sur le poste
+    val newest = entries.firstOrNull()?.at ?: 0L
+    var flash by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(newest) {
+        if (newest != 0L && System.currentTimeMillis() - newest < 1500) { flash = true; delay(600); flash = false }
+    }
+    // le son du poste dans le téléphone pendant le décodage (postes qui l'envoient
+    // par la liaison : RM-08, HA2) ; la demande est répétée tant qu'il est écouté
+    val canHear = st.model == 4 || st.model == 5
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var route by remember { mutableStateOf(-1) }
+    var audio by remember { mutableStateOf(false) }
+    var audioNote by remember { mutableStateOf("") }
+    var hearing by remember { mutableStateOf(-1) }      // -1 pas encore su, 0 rien ne vient, 1 le son arrive
+    val bridge = remember { fr.f4dvk.rd55sstv.link.AudioBridge() }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (bridge.running) {
+                bridge.stop(); model.messages.onAudio = null
+                scope.launch { model.messages.ptt(false, false) }
+            }
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(audio, connected) {
+        if (audio && connected) {
+            // les blocs comptés : l'écran dit si le poste envoie vraiment du son
+            val got = java.util.concurrent.atomic.AtomicInteger(0)
+            model.messages.onAudio = { bridge.feed(it); got.incrementAndGet() }
+            hearing = -1
+            while (true) {
+                model.messages.ptt(false, true, false); delay(1500)
+                hearing = if (got.getAndSet(0) > 0) 1 else 0
+                route = bridge.route
+            }
+        } else hearing = -1
+    }
+    var pad by remember { mutableStateOf(false) }
+    // une fréquence : au décodeur en marche (FM s'il est gardé sur un VFO, son
+    // nom ouvrirait l'écran du poste) ; arrêté, elle le met en marche plein écran
+    val tune: (Long) -> Unit = { hz ->
+        scope.launch { model.messages.setMode(if (running) st.tuneKind else kind, hz) } }
+    if (pad) FreqPad(onDismiss = { pad = false }) { hz -> pad = false; tune(hz) }
+
+    Column(Modifier.fillMaxSize()) {
+        // ---- bandeau du titre ----
+        Row(Modifier.fillMaxWidth().background(if (flash) tint else tint.copy(alpha = 0.28f))
+                .padding(horizontal = 6.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", color = if (flash) Navy else Pal.txt, fontSize = 26.sp,
+                modifier = Modifier.clickable { onBack() }.padding(horizontal = 10.dp))
+            Text(name, color = if (flash) Navy else Pal.txt, fontSize = 20.sp,
+                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            if (running && st.freqHz > 0) {
+                Text(mhzText(st.freqHz), color = if (flash) Navy else Orange, fontSize = 20.sp,
+                    fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+                Text(" MHz", color = if (flash) Navy else Dim, fontSize = 11.sp)
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(2.dp).background(tint))
+
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // ---- état, comme la ligne sous le titre du poste ----
+            item {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(10.dp).height(10.dp).clip(RoundedCornerShape(5.dp))
+                        .background(if (running) Pal.ok else Dim))
+                    Text("  " + when {
+                            !connected -> L("Poste non connecté")
+                            onVfo && st.vfoDecVfo in 0..1 -> L("En marche sur le VFO {}", "AB"[st.vfoDecVfo])
+                            running -> L("En marche, plein écran du poste")
+                            else -> L("Arrêté")
+                        }, color = if (running) Pal.ok else Dim, fontSize = 14.sp,
+                        modifier = Modifier.weight(1f))
+                    if (running && st.rssi != 0)
+                        Text("${st.rssi} dBm", color = Pal.txt, fontSize = 14.sp,
+                            fontFamily = FontFamily.Monospace)
+                }
+            }
+            // ---- mise en marche : un seul choix ----
+            item {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Panel)
+                        .padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val vfoIdx = RadioStatus.VFO_DECODERS.indexOf(name)
+                    val vfoOk = st.vfoDec >= 0 && st.twoVfo && vfoIdx >= 0 && (st.model != 5 || vfoIdx == 0)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val full = running && !onVfo
+                        OutlinedButton(onClick = { scope.launch {
+                                // gardé sur un VFO : le réglage est d'abord rendu
+                                if (onVfo) model.messages.vfoDec(0)
+                                model.messages.setMode(kind) } },
+                            enabled = connected, modifier = Modifier.weight(1.4f),
+                            border = androidx.compose.foundation.BorderStroke(
+                                if (full) 2.dp else 1.dp, if (full) Pal.ok else Pal.line),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                            Text(L("Plein écran"), color = if (full) Pal.ok else Pal.txt,
+                                fontSize = 13.sp, maxLines = 1)
+                        }
+                        if (vfoOk) for (v in 0..1) {
+                            val cur = onVfo && st.vfoDecVfo == v
+                            OutlinedButton(onClick = { scope.launch {
+                                    // le poste quitte d'abord l'écran d'un décodeur
+                                    if (st.kind != 0xFF && !st.vfoDecOn) model.messages.setMode(0xFF)
+                                    model.messages.vfoDec(RadioStatus.vfoDecValue(v, vfoIdx)) } },
+                                enabled = connected, modifier = Modifier.weight(1f),
+                                border = androidx.compose.foundation.BorderStroke(
+                                    if (cur) 2.dp else 1.dp, if (cur) Pal.ok else Pal.line),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                                Text("VFO ${"AB"[v]}", color = if (cur) Pal.ok else Pal.txt,
+                                    fontSize = 13.sp, maxLines = 1)
+                            }
+                        }
+                        OutlinedButton(onClick = { scope.launch {
+                                if (onVfo) model.messages.vfoDec(0) else model.messages.setMode(0xFF) } },
+                            enabled = connected && running, modifier = Modifier.weight(1f),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)) {
+                            Text(L("Arrêter"), fontSize = 13.sp, maxLines = 1)
+                        }
+                    }
+                    Text(if (vfoOk) L("Plein écran : le poste passe sur l'écran du décodeur. VFO : il reste sur ses VFO et décode sur celui choisi.")
+                         else L("Le poste passe sur l'écran du décodeur ; « Arrêter » le ramène en FM."),
+                        color = Dim, fontSize = 11.sp)
+                    // les fréquences habituelles du mode, puis une autre au clavier
+                    Row(Modifier.fillMaxWidth().horizontalScrollRow(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DEC_FREQS[kind].forEach { hz ->
+                            FilterChip(selected = running && st.freqHz == hz, onClick = { tune(hz) },
+                                enabled = connected, colors = chipGreen(),
+                                label = { Text(mhzText(hz), maxLines = 1) })
+                        }
+                        FilterChip(selected = false, onClick = { pad = true }, enabled = connected,
+                            label = { Text(L("Autre…"), maxLines = 1) })
+                    }
+                    if (canHear) Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                                if (audio) {
+                                    bridge.stop(); audio = false; audioNote = ""
+                                    model.messages.onAudio = null
+                                    scope.launch { model.messages.ptt(false, false) }
+                                } else { audioNote = bridge.start(ctx) ?: ""; audio = bridge.running }
+                            }, enabled = connected,
+                            border = androidx.compose.foundation.BorderStroke(
+                                if (audio) 2.dp else 1.dp, if (audio) Pal.ok else Pal.line)) {
+                            Text(if (audio) L("Son : oui") else L("Son : non"), fontSize = 13.sp,
+                                color = if (audio) Pal.ok else Pal.txt)
+                        }
+                        Text(when {
+                                audioNote.isNotEmpty() -> audioNote
+                                audio && hearing == 1 && route == 2 -> L("Le poste envoie le son, mais Android le joue sur un appareil Bluetooth.")
+                                audio && hearing == 1 -> L("Le poste envoie le son.")
+                                audio && hearing == 0 && !running -> L("Rien ne vient : décodeur arrêté, le poste est en FM et son squelch est fermé.")
+                                audio && hearing == 0 -> L("Rien ne vient du poste : haut-parleur coupé (MUET, touche 1) ou squelch fermé.")
+                                else -> L("Écouter dans le téléphone ce que le poste reçoit.")
+                            }, color = when {
+                                audioNote.isNotEmpty() -> Pal.bad
+                                audio && hearing == 1 && route == 2 -> Pal.warn
+                                audio && hearing == 1 -> Pal.ok
+                                audio && hearing == 0 -> Pal.warn
+                                else -> Dim }, fontSize = 11.sp)
+                    }
+                    if (kind == 4) Text(L("L'image reçue s'affiche dans le volet RX SSTV."),
+                        color = Dim, fontSize = 11.sp)
+                }
+            }
+            // ---- la dernière trame en grand, sa boussole à droite ----
+            val last = entries.firstOrNull()
+            item {
+                if (last == null)
+                    Text(if (running) L("en écoute…") else L("Aucune trame de ce décodeur pour l'instant."),
+                        color = Dim, fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                else Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Panel)
+                        .border(1.dp, if (flash) Pal.warn else Pal.line, RoundedCornerShape(8.dp))) {
+                    Row(Modifier.fillMaxWidth().background(Pal.card2).padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(last.lines.firstOrNull()?.text?.trim().orEmpty(), color = Pal.txt,
+                            fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        if (last.count > 1) Text("x${last.count}", color = Pal.warn, fontSize = 14.sp)
+                    }
+                    Row(Modifier.padding(10.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            last.lines.drop(1).forEach { l ->
+                                Text(l.text, color = lineColor(l.color), fontSize = 15.sp,
+                                    fontFamily = FontFamily.Monospace)
+                            }
+                            Text(fmt.format(java.util.Date(last.at)) +
+                                    (if (last.rssi != 0) "  ·  ${last.rssi} dBm" else ""),
+                                color = Dim, fontSize = 12.sp)
+                        }
+                        if (last.hasGeo) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("N", color = Pal.warn, fontSize = 11.sp)
+                            Compass(last.brg)
+                            Text("%03d°".format(last.brg), color = Pal.mag, fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                            Text(if (last.distM >= 1000) "%.1f km".format(last.distM / 1000.0)
+                                 else "${last.distM} m", color = Pal.acc, fontSize = 15.sp,
+                                fontFamily = FontFamily.Monospace)
+                        }
+                    }
+                }
+            }
+            // ---- l'historique de ce décodeur ----
+            if (entries.size > 1) {
+                item { Text(L("Trames précédentes"), color = Dim, fontSize = 12.sp) }
+                items(entries.drop(1), key = { System.identityHashCode(it) }) { e -> DecCard(e, fmt) }
+            }
+            item { Spacer(Modifier.height(10.dp)) }
+        }
+    }
+}
+
+/** La boussole de la fiche du poste : l'anneau, ses repères, l'aiguille vers le cap. */
+@Composable
+private fun Compass(brg: Int) {
+    val ring = Dim; val tick = Pal.acc; val north = Pal.warn; val needle = Pal.mag; val hub = Pal.txt
+    androidx.compose.foundation.Canvas(Modifier.width(84.dp).height(84.dp)) {
+        val c = androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)
+        val r = size.width / 2 - 3f
+        fun at(deg: Double, d: Float) = androidx.compose.ui.geometry.Offset(
+            c.x + d * kotlin.math.sin(Math.toRadians(deg)).toFloat(),
+            c.y - d * kotlin.math.cos(Math.toRadians(deg)).toFloat())
+        drawCircle(ring, r, c, style = androidx.compose.ui.graphics.drawscope.Stroke(2f))
+        for (a in 0 until 360 step 30)
+            drawLine(if (a == 0) north else tick, at(a.toDouble(), if (a % 90 == 0) r * 0.74f else r * 0.87f),
+                at(a.toDouble(), r), strokeWidth = 3f)
+        val tip = at(brg.toDouble(), r * 0.78f)
+        drawLine(needle, c, tip, strokeWidth = 7f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        for (d in listOf(-150.0, 150.0))
+            drawLine(needle, tip, androidx.compose.ui.geometry.Offset(
+                tip.x + r * 0.28f * kotlin.math.sin(Math.toRadians(brg + d)).toFloat(),
+                tip.y - r * 0.28f * kotlin.math.cos(Math.toRadians(brg + d)).toFloat()),
+                strokeWidth = 7f, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+        drawCircle(hub, 5f, c)
     }
 }
 

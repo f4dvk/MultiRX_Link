@@ -327,6 +327,37 @@ val EN: Map<String, String> = hashMapOf(
         "◇ FT8 hidden",
     "   canal {} du poste" to
         "   channel {} of the radio",
+    "Écouter dans le téléphone ce que le poste reçoit." to "Listen on the phone to what the radio receives.",
+    "Le poste envoie le son." to "The radio is sending audio.",
+    "Rien ne vient : décodeur arrêté, le poste est en FM et son squelch est fermé." to
+        "Nothing comes: decoder stopped, the radio is in FM and its squelch is closed.",
+    "Rien ne vient du poste : haut-parleur coupé (MUET, touche 1) ou squelch fermé." to
+        "Nothing comes from the radio: speaker cut (MUTE, key 1) or squelch closed.",
+    "Le poste envoie le son, mais Android le joue sur un appareil Bluetooth." to
+        "The radio is sending audio, but Android plays it on a Bluetooth device.",
+    "Pas de fréquence" to "Frequency step",
+    "Puissance d'émission" to "Transmit power",
+    "La valeur affichée est celle du poste. Si elle ne bouge pas, le firmware du poste est trop ancien pour ce réglage." to
+        "The value shown is the radio's. If it does not move, the radio firmware is too old for this setting.",
+    "en marche" to "running",
+    "{} trame(s)" to "{} frame(s)",
+    "Toucher un décodeur ouvre son écran : mise en marche, fréquence, dernière trame." to
+        "Tap a decoder to open its screen: start, frequency, last frame.",
+    "Poste non connecté" to "Radio not connected",
+    "En marche sur le VFO {}" to "Running on VFO {}",
+    "En marche, plein écran du poste" to "Running, full screen on the radio",
+    "Arrêté" to "Stopped",
+    "Plein écran" to "Full screen",
+    "Arrêter" to "Stop",
+    "Plein écran : le poste passe sur l'écran du décodeur. VFO : il reste sur ses VFO et décode sur celui choisi." to
+        "Full screen: the radio switches to the decoder screen. VFO: it stays on its VFOs and decodes on the chosen one.",
+    "Le poste passe sur l'écran du décodeur ; « Arrêter » le ramène en FM." to
+        "The radio switches to the decoder screen; “Stop” brings it back to FM.",
+    "Autre…" to "Other…",
+    "L'image reçue s'affiche dans le volet RX SSTV." to "The received picture is shown in the SSTV RX tab.",
+    "en écoute…" to "listening…",
+    "Aucune trame de ce décodeur pour l'instant." to "No frame from this decoder yet.",
+    "Trames précédentes" to "Earlier frames",
     "À %.1f km du poste, azimut %d°" to "%.1f km from the radio, bearing %d°",
     "Radiosonde · {} · {} trame(s)" to "Radiosonde · {} · {} frame(s)",
     "À %.1f km de vous, azimut %d°" to

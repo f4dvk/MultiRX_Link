@@ -59,6 +59,7 @@ object Proto {
     const val SATSCR = 0x2A    // l'écran satellites du poste, par pages (page)
     const val CHSEL = 0x2C     // VFO en service : canal mémoire (position), FFFF = VFO, FFFE = dernière mémoire
     const val SCAN = 0x2D      // balayage des canaux cochés : marche (0/1), VFO (0..2, FF = en service)
+    const val VFOSET = 0x2E    // un cran du VFO en service : quoi (0 squelch, 1 pas, 2 puissance), sens (1 / FF)
     const val VFODEC = 0x2B    // décodeur gardé sur un VFO (0 aucun, 1..6/13 sur A, 7..12/14 sur B)
     const val POSSET = 0x26    // la position du téléphone, pour les postes sans GPS (16 octets)
 
@@ -204,7 +205,7 @@ class ReplyParser {
             // un octet de type hors protocole = pas un début de trame : on se
             // resynchronise tout de suite au lieu d'attendre une longueur fantôme
             val t = buf[i + 1].toInt() and 0x7F
-            if (t !in Proto.HELLO..Proto.ABORT && t !in Proto.MSGSTATE..Proto.SCAN) { i++; continue }
+            if (t !in Proto.HELLO..Proto.ABORT && t !in Proto.MSGSTATE..Proto.VFOSET) { i++; continue }
             val n = buf[i + 3].toInt() and 0xFF
             if (n > 168) { i++; continue }              // IMGREAD 161, DECRX ≤ 160
             if (buf.size - i < n + 6) break

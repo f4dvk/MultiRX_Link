@@ -195,7 +195,7 @@ private fun PttTile(model: MainViewModel, enabled: Boolean) {
         OutlinedButton(onClick = {
             if (audio) { bridge.stop(); audio = false; note = "" }
             else {
-                note = bridge.start() ?: ""; audio = bridge.running
+                note = bridge.start(ctx) ?: ""; audio = bridge.running
             }
         }) { Text(if (audio) L("Son : oui") else L("Son : non"), fontSize = 13.sp) }
         Box(Modifier.weight(1f).height(64.dp).clip(RoundedCornerShape(10.dp))
@@ -241,6 +241,7 @@ fun RadioScreen(model: MainViewModel) {
     var pad by remember { mutableStateOf(false) }
     var modes by remember { mutableStateOf(false) }
     var mem by remember { mutableStateOf(false) }
+    var setWhat by remember { mutableStateOf(-1) }     // réglage ouvert : 0 squelch, 1 pas, 2 puissance
 
     // le poste est sur son écran satellites : c'est lui qu'on montre
     val satOn = connected && ui.sat.at != 0L && now - ui.sat.at < 5_000
@@ -335,9 +336,14 @@ fun RadioScreen(model: MainViewModel) {
                     }
                     if (act) {
                         if (hasPanel) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("STEP ${step(panel.stepHz)}", color = ScrLabel, fontSize = 12.sp)
-                            Text("SQL ${panel.sql}", color = ScrLabel, fontSize = 12.sp)
-                            Text("PWR ${v.power}", color = ScrLabel, fontSize = 12.sp)
+                            // un appui ouvre le réglage (un cran à la fois, comme aux touches du poste)
+                            val setOk = connected && st.model != 5
+                            Text("STEP ${step(panel.stepHz)}", color = ScrLabel, fontSize = 12.sp,
+                                modifier = Modifier.clickable(enabled = setOk) { setWhat = 1 })
+                            Text("SQL ${panel.sql}", color = ScrLabel, fontSize = 12.sp,
+                                modifier = Modifier.clickable(enabled = setOk) { setWhat = 0 })
+                            Text("PWR ${v.power}", color = ScrLabel, fontSize = 12.sp,
+                                modifier = Modifier.clickable(enabled = setOk) { setWhat = 2 })
                             if (panel.dual) Text("2 RX", color = ScrMagenta, fontSize = 12.sp)
                         }
                     }
@@ -459,6 +465,37 @@ fun RadioScreen(model: MainViewModel) {
                 }
             },
             confirmButton = { OutlinedButton(onClick = { mem = false }) { Text(L("Fermer")) } })
+    }
+    if (setWhat >= 0) {
+        val what = setWhat
+        val value = when (what) {
+            0 -> "${panel.sql}"
+            1 -> step(panel.stepHz)
+            else -> "${panel.vfo.getOrNull(panel.active)?.power ?: '?'}"
+        }
+        AlertDialog(
+            onDismissRequest = { setWhat = -1 },
+            containerColor = Pal.card,
+            title = { Text(when (what) { 0 -> "Squelch"; 1 -> L("Pas de fréquence"); else -> L("Puissance d'émission") },
+                color = Pal.txt, fontSize = 17.sp) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = { scope.launch { model.messages.vfoSet(what, false) } },
+                            enabled = connected) { Text("−", fontSize = 22.sp) }
+                        Text(value, color = ScrAmber, fontSize = 26.sp, fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Monospace, modifier = Modifier.weight(1f),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        OutlinedButton(onClick = { scope.launch { model.messages.vfoSet(what, true) } },
+                            enabled = connected) { Text("+", fontSize = 22.sp) }
+                    }
+                    Text(L("La valeur affichée est celle du poste. Si elle ne bouge pas, le firmware du poste est trop ancien pour ce réglage."),
+                        color = ScrLabel, fontSize = 11.sp)
+                }
+            },
+            confirmButton = { OutlinedButton(onClick = { setWhat = -1 }) { Text(L("Fermer")) } })
     }
     if (modes) AlertDialog(
         onDismissRequest = { modes = false },

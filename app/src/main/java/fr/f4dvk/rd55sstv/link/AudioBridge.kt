@@ -24,7 +24,7 @@ class AudioBridge {
     private var track: AudioTrack? = null
 
     /** Ouvre la sortie son ; rend un message d'erreur, ou null. */
-    fun start(): String? {
+    fun start(ctx: android.content.Context? = null): String? {
         if (running) return null
         val size = AudioTrack.getMinBufferSize(RATE, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
             .coerceAtLeast(RATE)                    // une demi-seconde d'avance au plus
@@ -37,11 +37,36 @@ class AudioBridge {
                     .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                 .setBufferSizeInBytes(size).setTransferMode(AudioTrack.MODE_STREAM).build()
         }.getOrNull() ?: return L("Sortie son du téléphone indisponible.")
+        // Le module Bluetooth du poste peut aussi être appairé au téléphone comme
+        // enceinte : Android y enverrait ce son, qui ne s'entendrait nulle part.
+        // La sortie est donc choisie : un casque filaire s'il y en a un, sinon le
+        // haut-parleur du téléphone.
+        if (ctx != null) runCatching {
+            val am = ctx.getSystemService(android.media.AudioManager::class.java)
+            val outs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
+            val wired = setOf(android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_USB_HEADSET)
+            (outs.firstOrNull { it.type in wired }
+                ?: outs.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER })
+                ?.let { t.setPreferredDevice(it) }
+        }
         runCatching { t.play() }
         track = t
         running = true
         return null
     }
+
+    /** Où Android joue ce son : 0 haut-parleur du téléphone, 1 casque filaire, 2 appareil Bluetooth, -1 inconnu. */
+    val route: Int get() = runCatching {
+        when (track?.routedDevice?.type) {
+            android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> 0
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET, android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> 1
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            android.media.AudioDeviceInfo.TYPE_BLE_HEADSET, android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER -> 2
+            else -> -1
+        }
+    }.getOrDefault(-1)
 
     /** Un bloc du poste : joué sans attendre (ce qui ne tient pas est jeté). */
     fun feed(block: ByteArray) {
